@@ -6,7 +6,7 @@ description: Write or revise a KAIO feature spec in specs/. Use before any non-t
 # Write a KAIO spec
 
 1. Check `specs/README.md` for an existing spec on the topic. If one exists, revise it instead of creating a new one.
-2. Pick the number by range: `0xx` product/scope, `1xx` config & API, `2xx` addons & plugins, `3xx` MCP, `4xx` security & supply chain. Use the next free number in that range.
+2. Pick the number by range: `0xx` product/scope, `1xx` config & API, `2xx` addons & plugins, `3xx` MCP, `4xx` security & supply chain, `5xx` server & UI. Use the next free number in that range.
 3. Copy `specs/_template.md` → `specs/NNN-short-title.md`. Set `status: draft`, today's date, and `related` ADRs/specs.
 4. Fill every section. Requirements:
    - **Problem** states who is hurt and how, without naming a solution.

@@ -69,6 +69,9 @@ layer** on top — it generates for them, it does not replace them.
 - Breadth over depth: many shallow addons are worse than few deep ones.
 
 ## 5. Roadmap shape (not commitments)
+
+> Superseded for v0.1 by ADR-0007: the first public milestone is `v0.1.0-beta`
+> including a read-only `kaio-server` and Web UI.
 | Stage | Scope |
 |---|---|
 | MVP (`v0.1`) | CLI, 3–4 deep addons, `plan/apply/status/doctor`, `direct` mode, read-only MCP (stdio) |
