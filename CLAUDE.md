@@ -36,6 +36,8 @@ This is a **public** repo. Treat every byte you write as published.
   an approved `plan_id`. Every tool call is audit-logged.
 - Least-privilege RBAC: ship separate ClusterRoles for read-only vs apply.
 - Supply chain: pin images by digest, verify chart/addon-pack signatures (cosign).
+- CI: GitHub Actions are pinned to full commit SHAs with a `# vX.Y.Z` comment;
+  workflows default to `permissions: contents: read`. Never use tags or branches.
 
 ## 3. Workflow
 
