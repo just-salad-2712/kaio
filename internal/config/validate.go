@@ -1,0 +1,103 @@
+package config
+
+import (
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/just-salad-2712/kaio/api/v1alpha1"
+)
+
+// Result is the outcome of loading and validating a kaio.yaml file.
+type Result struct {
+	// Platform is the decoded config; nil if the file could not be parsed.
+	Platform *v1alpha1.Platform
+	// Diagnostics holds every error found, sorted by position.
+	Diagnostics Diagnostics
+}
+
+// OK reports whether the config is valid.
+func (r *Result) OK() bool { return len(r.Diagnostics) == 0 }
+
+// LoadFile reads and validates the config at path (layers 1–3, offline).
+func LoadFile(path string) *Result {
+	data, err := readBounded(path)
+	if err != nil {
+		return &Result{Diagnostics: Diagnostics{{Code: EFileNotFound, File: path, Message: err.Error()}}}
+	}
+	r := Validate(data)
+	for i := range r.Diagnostics {
+		r.Diagnostics[i].File = path
+	}
+	return r
+}
+
+func readBounded(path string) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: reading the user-selected config file is the purpose
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("file not found")
+		}
+		return nil, fmt.Errorf("cannot read file: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("cannot stat file: %w", err)
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("not a regular file")
+	}
+	if st.Size() > MaxFileSize {
+		return nil, fmt.Errorf("file is larger than %d bytes", MaxFileSize)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("cannot read file: %w", err)
+	}
+	return data, nil
+}
+
+// Validate decodes data and runs the schema and semantic layers.
+func Validate(data []byte) *Result {
+	doc, diags := decode(data)
+	r := &Result{Diagnostics: diags}
+	if doc != nil {
+		r.Platform = doc.platform
+		r.Diagnostics = append(r.Diagnostics, semantic(doc)...)
+	}
+	r.Diagnostics.Sort()
+	return r
+}
+
+// semantic runs cross-field checks (spec 100 §4.6 layer 3).
+func semantic(doc *document) Diagnostics {
+	var ds Diagnostics
+	at := func(code Code, path, hint, format string, args ...any) {
+		p := doc.positions[path]
+		ds = append(ds, Diagnostic{Code: code, Path: path, Line: p.Line, Column: p.Column, Message: fmt.Sprintf(format, args...), Hint: hint})
+	}
+	spec := &doc.platform.Spec
+
+	if s := spec.Server; s != nil && s.Auth != nil && s.Auth.Mode == v1alpha1.AuthOIDC && s.Auth.OIDC == nil {
+		at(ESchemaRequired, "spec.server.auth", "add spec.server.auth.oidc (issuerURL, clientID)", "auth.oidc is required when auth.mode is oidc")
+	}
+	if spec.Audit != nil && spec.Audit.Sink == v1alpha1.AuditFile && spec.Audit.Path == "" {
+		at(ESchemaRequired, "spec.audit", "set spec.audit.path", "audit.path is required when audit.sink is file")
+	}
+
+	owner := map[string]string{}
+	for _, a := range declaredAddons(&spec.Addons) {
+		ns, nsPath := a.common.Namespace, "spec.addons."+a.name+".namespace"
+		if ns == "" {
+			ns, nsPath = a.defaultNamespace, "spec.addons."+a.name
+		}
+		if other, ok := owner[ns]; ok {
+			at(ENamespaceConflict, nsPath, "give each addon its own namespace",
+				"namespace %q is also used by addon %q (spec.addons.%s)", ns, other, other)
+			continue
+		}
+		owner[ns] = a.name
+	}
+	return ds
+}

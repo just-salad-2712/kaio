@@ -1,0 +1,34 @@
+# gitops delivery (spec 210 §4.1) and kaio-server (spec 500 §4.1).
+apiVersion: kaio.io/v1alpha1
+kind: Platform
+metadata:
+  name: demo-cluster
+spec:
+  delivery:
+    mode: gitops
+    argocd:
+      namespace: argocd
+      project: platform
+      destination: https://kubernetes.default.svc
+      repoURL: https://git.example.com/platform/cluster-config.git
+      path: platform/demo-cluster
+  addons:
+    cert-manager:
+      enabled: true
+  server:
+    enabled: true
+    replicas: 2
+    scanInterval: 10m
+    tls:
+      certManager: true
+      secretName: ""
+    auth:
+      mode: oidc
+      oidc:
+        issuerURL: https://idp.example.com
+        clientID: kaio
+        clientSecretRef: { name: kaio-oidc }
+        allowedGroups: ["platform-team"]
+    ingress:
+      enabled: false
+      host: kaio.example.com

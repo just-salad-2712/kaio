@@ -1,0 +1,76 @@
+// Package config loads, decodes and validates kaio.yaml files (spec 100).
+package config
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+)
+
+// Code identifies a class of configuration error (spec 100 §4.7).
+type Code string
+
+// Error codes. The set is part of the public, stable output contract.
+const (
+	EYAML               Code = "E_YAML"
+	ESchemaType         Code = "E_SCHEMA_TYPE"
+	ESchemaEnum         Code = "E_SCHEMA_ENUM"
+	ESchemaRequired     Code = "E_SCHEMA_REQUIRED"
+	EUnknownField       Code = "E_UNKNOWN_FIELD"
+	EUnknownAddon       Code = "E_UNKNOWN_ADDON"
+	ENamespaceConflict  Code = "E_NAMESPACE_CONFLICT"
+	EVersionUnsupported Code = "E_VERSION_UNSUPPORTED"
+	EK8sIncompatible    Code = "E_K8S_INCOMPATIBLE"
+	EValuesConflict     Code = "E_VALUES_CONFLICT"
+	ESecretInConfig     Code = "E_SECRET_IN_CONFIG" //nolint:gosec // G101: error code name, not a credential
+	EUnsupported        Code = "E_UNSUPPORTED"
+	EFileNotFound       Code = "E_FILE_NOT_FOUND"
+)
+
+// Diagnostic is one validation error. It never contains configuration
+// values that could be secret.
+type Diagnostic struct {
+	Code    Code   `json:"code"`
+	File    string `json:"file,omitempty"`
+	Path    string `json:"path"`
+	Line    int    `json:"line"`
+	Column  int    `json:"column"`
+	Message string `json:"message"`
+	Hint    string `json:"hint,omitempty"`
+}
+
+func (d Diagnostic) String() string {
+	loc := d.File
+	if d.Line > 0 {
+		loc = fmt.Sprintf("%s:%d:%d", d.File, d.Line, d.Column)
+	}
+	s := fmt.Sprintf("%s: %s", loc, d.Code)
+	if d.Path != "" {
+		s += " " + d.Path
+	}
+	s += ": " + d.Message
+	if d.Hint != "" {
+		s += " (hint: " + d.Hint + ")"
+	}
+	return s
+}
+
+// Diagnostics is an ordered list of diagnostics.
+type Diagnostics []Diagnostic
+
+// Sort orders diagnostics by file, position, code and path so output is
+// deterministic.
+func (ds Diagnostics) Sort() {
+	slices.SortStableFunc(ds, func(a, b Diagnostic) int {
+		return cmp.Or(
+			cmp.Compare(a.File, b.File),
+			cmp.Compare(a.Line, b.Line),
+			cmp.Compare(a.Column, b.Column),
+			cmp.Compare(a.Code, b.Code),
+			cmp.Compare(a.Path, b.Path),
+		)
+	})
+}
+
+// pos is a 1-based source position.
+type pos struct{ Line, Column int }
