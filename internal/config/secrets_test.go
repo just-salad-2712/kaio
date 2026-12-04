@@ -26,6 +26,7 @@ func fakeSecrets() map[string]string {
 		"private-key":       "-----BEGIN " + "RSA PRIVATE KEY-----",
 		"kubeconfig":        "users:\n- name: x\n  user:\n    client-key" + "-data: " + fake("", 20),
 		"url-credentials":   "https://user:" + fake("", 8) + "@git.example.com/repo.git",
+		"slack-webhook":     "https://hooks.slack" + ".com/services/" + fake("T0", 44),
 	}
 }
 
@@ -40,7 +41,7 @@ func TestSecretValueRules(t *testing.T) {
 			}
 		})
 	}
-	for _, benign := range []string{"registry.example.com/kaio", "https://kubernetes.default.svc", "15d", "demo-cluster", "ghp_short", "oci://registry.example.com/charts"} {
+	for _, benign := range []string{"registry.example.com/kaio", "https://kubernetes.default.svc", "15d", "demo-cluster", "ghp_short", "oci://registry.example.com/charts", "https://nothooks.slack.com/services/" + fake("T0", 44)} {
 		if r, ok := matchSecretValue(benign); ok {
 			t.Errorf("%q matched rule %s", benign, r.id)
 		}

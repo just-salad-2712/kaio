@@ -27,7 +27,7 @@ var secretRules = []secretRule{
 	{"github-token", "a GitHub token", regexp.MustCompile(`\b(?:gh[pousr]_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{82})\b`)},
 	{"gitlab-token", "a GitLab token", regexp.MustCompile(`\bglpat-[0-9A-Za-z_-]{20}\b`)},
 	{"slack-token", "a Slack token", regexp.MustCompile(`\bxox[abposr]-[0-9A-Za-z-]{10,}`)},
-	{"slack-webhook", "a Slack webhook URL", regexp.MustCompile(`hooks\.slack\.com/(?:services|workflows)/[A-Za-z0-9+/]{43,}`)},
+	{"slack-webhook", "a Slack webhook URL", regexp.MustCompile(`(?:^|[^0-9A-Za-z.-])hooks\.slack\.com/(?:services|workflows)/[A-Za-z0-9+/]{43,}`)},
 	{"gcp-api-key", "a Google API key", regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`)},
 	{"gcp-service-account", "a GCP service account key", regexp.MustCompile(`"type"\s*:\s*"service_account"`)},
 	{"stripe-key", "a Stripe key", regexp.MustCompile(`\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{24,}\b`)},
