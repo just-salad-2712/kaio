@@ -1,13 +1,17 @@
 // Package addon defines the contract between the KAIO engine and an addon
 // (spec 200 §4.1). Addons describe; the engine acts.
 //
-// This package grows with the engine milestones: Meta and Dependencies land
-// with the registry (M3); Render, Wiring, Readiness and Doctor land with the
+// This package grows with the engine milestones: Meta, Dependencies and
+// ReadClient land with the registry (M3); Render, Wiring, Readiness and Doctor land with the
 // Helm executor and the built-in addons.
 package addon
 
 import (
+	"context"
 	"fmt"
+
+	"k8s.io/apimachinery/pkg/watch"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
 )
@@ -42,6 +46,15 @@ type Dependency struct {
 }
 
 func (d Dependency) String() string { return fmt.Sprintf("%s(%s)", d.Name, d.Kind) }
+
+// ReadClient is the only cluster access an addon gets (spec 200 §4.1): get,
+// list and watch, with no write methods. It refuses Secret objects of any
+// version, typed, unstructured or metadata-only, at the client layer.
+type ReadClient interface {
+	Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error
+	List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error
+	Watch(ctx context.Context, list client.ObjectList, opts ...client.ListOption) (watch.Interface, error)
+}
 
 // Addon is implemented by every built-in addon.
 type Addon interface {

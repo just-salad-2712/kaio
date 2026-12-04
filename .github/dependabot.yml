@@ -12,5 +12,11 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # ADR-0012 §3: Kubernetes libraries and controller-runtime move together.
+      k8s:
+        patterns:
+          - "k8s.io/*"
+          - "sigs.k8s.io/controller-runtime"
+          - "helm.sh/helm/v4"
       gomod:
         patterns: ["*"]
