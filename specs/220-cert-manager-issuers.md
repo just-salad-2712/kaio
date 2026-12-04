@@ -68,6 +68,9 @@ spec:
   identity exists.
 - Vault auth in beta: `kubernetes` (preferred) or `appRole` (`secretRef`).
   Token auth is not offered.
+- The `vault` issuer type targets the Vault HTTP API and is used with either
+  **OpenBao** (MPL-2.0, the open option per ADR-0011) or a user-provided Vault.
+  KAIO never installs either. AC12: a `vault` issuer against OpenBao on kind becomes Ready.
 
 ### 4.2 Rendering & ordering
 - Issuers are **wiring objects** of cert-manager (spec 200 §4.7): rendered as
