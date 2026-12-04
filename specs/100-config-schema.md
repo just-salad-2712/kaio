@@ -136,7 +136,9 @@ Validation fails with `E_SECRET_IN_CONFIG` when, anywhere in the file or in
 - a key matches a sensitive-name pattern (`password`, `passwd`, `secret`,
   `token`, `apiKey`, `privateKey`, `clientSecret`, `credentials`, case-insensitive)
   **and** has a non-empty string value, unless the key ends in `Ref`/`SecretRef`
-  or the value is an object reference (`{name: ...}`); or
+  or the value is an object reference (`{name: ...}`), or the key is a typed
+  field documented as holding a Secret *name* (e.g. `spec.server.tls.secretName`,
+  spec 500) — value patterns below still apply to those; or
 - a value matches the gitleaks rule set shipped with KAIO (tokens, keys, JWTs,
   kubeconfig blobs).
 
@@ -158,7 +160,8 @@ first-fail). `-o json` emits them as an array with a stable schema.
 Initial codes: `E_YAML`, `E_SCHEMA_TYPE`, `E_SCHEMA_ENUM`, `E_SCHEMA_REQUIRED`,
 `E_UNKNOWN_FIELD`, `E_UNKNOWN_ADDON`, `E_NAMESPACE_CONFLICT`,
 `E_VERSION_UNSUPPORTED`, `E_K8S_INCOMPATIBLE`, `E_VALUES_CONFLICT`,
-`E_SECRET_IN_CONFIG`, `E_UNSUPPORTED`, `E_FILE_NOT_FOUND`.
+`E_SECRET_IN_CONFIG`, `E_UNSUPPORTED`, `E_FILE_NOT_FOUND`, `E_PATH_EXTERNAL`
+(a referenced path escapes the config directory, §5).
 
 ### 4.8 Source of truth & schema publishing
 - Go types in `api/v1alpha1/` are the source of truth.

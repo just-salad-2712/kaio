@@ -25,6 +25,7 @@ const (
 	ESecretInConfig     Code = "E_SECRET_IN_CONFIG" //nolint:gosec // G101: error code name, not a credential
 	EUnsupported        Code = "E_UNSUPPORTED"
 	EFileNotFound       Code = "E_FILE_NOT_FOUND"
+	EPathExternal       Code = "E_PATH_EXTERNAL"
 )
 
 // Diagnostic is one validation error. It never contains configuration

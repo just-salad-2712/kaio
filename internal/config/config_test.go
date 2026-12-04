@@ -49,7 +49,7 @@ func TestValidFiles(t *testing.T) {
 	for _, f := range []string{"spec-example.yaml", "gitops-server.yaml"} {
 		t.Run(f, func(t *testing.T) {
 			t.Parallel()
-			r := LoadFile(filepath.Join("testdata", f))
+			r := LoadFile(filepath.Join("testdata", f), Options{})
 			if !r.OK() {
 				t.Fatalf("expected valid, got:\n%s", dump(r.Diagnostics))
 			}
@@ -59,7 +59,7 @@ func TestValidFiles(t *testing.T) {
 
 func TestSpecExampleDecodes(t *testing.T) {
 	t.Parallel()
-	r := LoadFile(filepath.Join("testdata", "spec-example.yaml"))
+	r := LoadFile(filepath.Join("testdata", "spec-example.yaml"), Options{})
 	p := r.Platform
 	if p == nil || p.Metadata.Name != "demo-cluster" || p.Spec.Profile != "production" {
 		t.Fatalf("unexpected platform: %+v", p)
@@ -180,7 +180,7 @@ func TestValidate(t *testing.T) {
 		{
 			name:  "urls must be https without credentials",
 			yaml:  header + "spec:\n  server:\n    auth:\n      mode: oidc\n      oidc: {issuerURL: \"http://user:pw@idp.example.com\", clientID: kaio}\n",
-			wants: []want{{code: ESchemaType, path: "spec.server.auth.oidc.issuerURL"}},
+			wants: []want{{code: ESchemaType, path: "spec.server.auth.oidc.issuerURL"}, {code: ESecretInConfig, path: "spec.server.auth.oidc.issuerURL"}},
 		},
 		{
 			name:  "multiple documents",
@@ -206,7 +206,7 @@ func TestValidate(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			check(t, Validate([]byte(tc.yaml)).Diagnostics, tc.wants)
+			check(t, Validate([]byte(tc.yaml), Options{}).Diagnostics, tc.wants)
 		})
 	}
 }
@@ -229,7 +229,7 @@ func TestLoadFileErrors(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			r := LoadFile(tc.path)
+			r := LoadFile(tc.path, Options{})
 			if len(r.Diagnostics) != 1 || r.Diagnostics[0].Code != tc.code || r.Diagnostics[0].File != tc.path {
 				t.Fatalf("got %v", r.Diagnostics)
 			}
@@ -241,7 +241,7 @@ func TestDiagnosticsNeverEchoValues(t *testing.T) {
 	t.Parallel()
 	const canary = "CANARY-VALUE-DO-NOT-ECHO"
 	yaml := header + "spec:\n  profile: " + canary + "\n  cluster: {kubernetesVersion: " + canary + "}\n  delivery: {mode: " + canary + "}\n"
-	r := Validate([]byte(yaml))
+	r := Validate([]byte(yaml), Options{})
 	if r.OK() {
 		t.Fatal("expected errors")
 	}

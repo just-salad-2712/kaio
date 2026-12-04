@@ -14,7 +14,10 @@ import (
 var errInvalid = errors.New("configuration is invalid")
 
 func newValidateCommand() *cobra.Command {
-	var file, output string
+	var (
+		file, output  string
+		allowExternal bool
+	)
 	cmd := &cobra.Command{
 		Use:   "validate",
 		Short: "Validate kaio.yaml offline (syntax, schema, semantics)",
@@ -26,7 +29,7 @@ Configuration values are never printed.`,
 			if output != "text" && output != "json" {
 				return usageError{err: fmt.Errorf("invalid --output %q: must be one of text, json", output)}
 			}
-			r := config.LoadFile(file)
+			r := config.LoadFile(file, config.Options{AllowExternalPaths: allowExternal})
 			w := cmd.OutOrStdout()
 			if output == "json" {
 				diags := r.Diagnostics
@@ -58,5 +61,6 @@ Configuration values are never printed.`,
 	}
 	cmd.Flags().StringVarP(&file, "file", "f", "kaio.yaml", "path to the kaio.yaml file")
 	cmd.Flags().StringVarP(&output, "output", "o", "text", "output format: text|json")
+	cmd.Flags().BoolVar(&allowExternal, "allow-external-paths", false, "allow valuesFiles and knowledge dirs outside the config directory")
 	return cmd
 }
