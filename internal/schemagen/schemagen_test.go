@@ -69,7 +69,7 @@ func yamlToJSON(t *testing.T, y string) any {
 func TestSchemaAgreesWithDecoder(t *testing.T) {
 	t.Parallel()
 	s := compile(t, schemaFile)
-	for _, f := range []string{"spec-example.yaml", "gitops-server.yaml"} {
+	for _, f := range []string{"spec-example.yaml", "gitops-server.yaml", "issuers-example.yaml"} {
 		b, err := os.ReadFile(filepath.Join("../config/testdata", f))
 		if err != nil {
 			t.Fatal(err)

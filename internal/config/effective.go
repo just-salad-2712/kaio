@@ -41,6 +41,9 @@ type EffectiveAddon struct {
 	Namespace  string         `json:"namespace"`
 	Charts     []compat.Chart `json:"charts"`
 	Values     map[string]any `json:"values"`
+	// cert-manager only (spec 220): rendered as ClusterIssuers in the wiring phase.
+	DefaultIssuer string            `json:"defaultIssuer,omitempty"`
+	Issuers       []v1alpha1.Issuer `json:"issuers,omitempty"`
 }
 
 // Defaults not owned by an addon.
@@ -139,6 +142,9 @@ func computeEffective(doc *document, defs []addonDef, m *compat.Matrix) *Effecti
 			mergeInto(ea.Values, vf.values)
 		}
 		mergeInto(ea.Values, a.common.Values)
+		if cm := s.Addons.CertManager; a.name == "cert-manager" && cm != nil {
+			ea.DefaultIssuer, ea.Issuers = cm.DefaultIssuer, cm.Issuers
+		}
 		es.Addons[a.name] = ea
 	}
 	return e

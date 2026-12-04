@@ -126,6 +126,11 @@ func (c *AddonCommon) IsEnabled() bool { return c != nil && c.Enabled != nil && 
 // CertManagerAddon configures cert-manager.
 type CertManagerAddon struct {
 	AddonCommon `json:",inline"`
+	// DefaultIssuer names the issuer used for user-facing TLS created by
+	// KAIO (e.g. kaio-server). Must be one of Issuers.
+	DefaultIssuer string `json:"defaultIssuer,omitempty" kaio:"format=dns1123subdomain"`
+	// Issuers are rendered as KAIO-managed ClusterIssuers (spec 220).
+	Issuers []Issuer `json:"issuers,omitempty"`
 }
 
 // KEDAAddon configures KEDA.

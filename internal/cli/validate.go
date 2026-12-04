@@ -49,7 +49,7 @@ profile, wiring, typed fields, valuesFiles, values) with sorted keys.`,
 				return err
 			}
 			if !r.OK() {
-				return fmt.Errorf("%w: %d error(s)", errInvalid, len(r.Diagnostics))
+				return fmt.Errorf("%w: %d error(s)", errInvalid, r.Diagnostics.Errors())
 			}
 			return nil
 		},
@@ -92,7 +92,11 @@ func printValidation(w io.Writer, r *config.Result, file, output string, effecti
 		}
 	}
 	if r.OK() {
-		_, err := fmt.Fprintf(w, "%s is valid\n", file)
+		suffix := ""
+		if n := len(r.Diagnostics); n > 0 {
+			suffix = fmt.Sprintf(" (%d warning(s))", n)
+		}
+		_, err := fmt.Fprintf(w, "%s is valid%s\n", file, suffix)
 		return wrapWrite(err)
 	}
 	return nil

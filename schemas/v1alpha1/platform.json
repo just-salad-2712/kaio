@@ -1,5 +1,55 @@
 {
   "$defs": {
+    "ACMEIssuer": {
+      "additionalProperties": false,
+      "description": "ACMEIssuer obtains certificates from an ACME server.",
+      "properties": {
+        "email": {
+          "description": "Email is the ACME account contact.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "privateKeySecretRef": {
+          "$ref": "#/$defs/ObjectRef",
+          "description": "PrivateKeySecretRef names the Secret cert-manager creates for the account key."
+        },
+        "server": {
+          "description": "Server is production, staging (Let's Encrypt) or an https:// directory URL.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "solvers": {
+          "description": "Solvers are tried in order; each sets exactly one of http01 or dns01.",
+          "items": {
+            "$ref": "#/$defs/ACMESolver"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "server",
+        "email",
+        "privateKeySecretRef",
+        "solvers"
+      ],
+      "type": "object"
+    },
+    "ACMESolver": {
+      "additionalProperties": false,
+      "description": "ACMESolver configures one challenge solver.",
+      "properties": {
+        "dns01": {
+          "$ref": "#/$defs/DNS01Solver"
+        },
+        "http01": {
+          "$ref": "#/$defs/HTTP01Solver"
+        },
+        "selector": {
+          "$ref": "#/$defs/SolverSelector"
+        }
+      },
+      "type": "object"
+    },
     "Addons": {
       "additionalProperties": false,
       "description": "Addons holds the per-addon configuration. Keys are addon names.",
@@ -91,12 +141,72 @@
       },
       "type": "object"
     },
+    "AzureDNSSolver": {
+      "additionalProperties": false,
+      "description": "AzureDNSSolver uses Azure DNS with workload identity.",
+      "properties": {
+        "hostedZoneName": {
+          "type": "string"
+        },
+        "managedIdentityClientID": {
+          "description": "ManagedIdentityClientID selects a user-assigned identity (optional).",
+          "type": "string"
+        },
+        "resourceGroupName": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "subscriptionID": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "subscriptionID",
+        "resourceGroupName"
+      ],
+      "type": "object"
+    },
+    "CAIssuer": {
+      "additionalProperties": false,
+      "description": "CAIssuer signs with a CA key pair stored in a Secret (tls.crt/tls.key) in the cert-manager namespace.",
+      "properties": {
+        "secretRef": {
+          "$ref": "#/$defs/ObjectRef"
+        }
+      },
+      "required": [
+        "secretRef"
+      ],
+      "type": "object"
+    },
     "CertManagerAddon": {
       "additionalProperties": false,
       "description": "CertManagerAddon configures cert-manager.",
       "properties": {
+        "defaultIssuer": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a DNS-1123 subdomain",
+              "maxLength": 253,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+            }
+          ],
+          "description": "DefaultIssuer names the issuer used for user-facing TLS created by KAIO (e.g. kaio-server). Must be one of Issuers.",
+          "type": "string"
+        },
         "enabled": {
           "type": "boolean"
+        },
+        "issuers": {
+          "description": "Issuers are rendered as KAIO-managed ClusterIssuers (spec 220).",
+          "items": {
+            "$ref": "#/$defs/Issuer"
+          },
+          "type": "array"
         },
         "namespace": {
           "anyOf": [
@@ -127,6 +237,33 @@
       },
       "type": "object"
     },
+    "CloudDNSSolver": {
+      "additionalProperties": false,
+      "description": "CloudDNSSolver uses Google Cloud DNS with workload identity.",
+      "properties": {
+        "project": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "CloudflareSolver": {
+      "additionalProperties": false,
+      "description": "CloudflareSolver uses a Cloudflare API token stored in a Secret.",
+      "properties": {
+        "apiTokenSecretRef": {
+          "$ref": "#/$defs/SecretKeyRef"
+        }
+      },
+      "required": [
+        "apiTokenSecretRef"
+      ],
+      "type": "object"
+    },
     "ClusterSpec": {
       "additionalProperties": false,
       "description": "ClusterSpec selects the target cluster.",
@@ -152,6 +289,28 @@
       },
       "type": "object"
     },
+    "DNS01Solver": {
+      "additionalProperties": false,
+      "description": "DNS01Solver solves DNS-01 challenges. Exactly one provider must be set. Workload identity is preferred; static keys are only offered where no identity option exists.",
+      "properties": {
+        "azureDNS": {
+          "$ref": "#/$defs/AzureDNSSolver"
+        },
+        "cloudDNS": {
+          "$ref": "#/$defs/CloudDNSSolver"
+        },
+        "cloudflare": {
+          "$ref": "#/$defs/CloudflareSolver"
+        },
+        "rfc2136": {
+          "$ref": "#/$defs/RFC2136Solver"
+        },
+        "route53": {
+          "$ref": "#/$defs/Route53Solver"
+        }
+      },
+      "type": "object"
+    },
     "DeliverySpec": {
       "additionalProperties": false,
       "description": "DeliverySpec configures delivery.",
@@ -167,6 +326,45 @@
           "type": "string"
         }
       },
+      "type": "object"
+    },
+    "HTTP01Solver": {
+      "additionalProperties": false,
+      "description": "HTTP01Solver solves HTTP-01 challenges through an Ingress.",
+      "properties": {
+        "ingressClassName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Issuer": {
+      "additionalProperties": false,
+      "description": "Issuer is a KAIO-managed cert-manager ClusterIssuer (spec 220 §4.1). Exactly one of SelfSigned, CA, ACME or Vault must be set.",
+      "properties": {
+        "acme": {
+          "$ref": "#/$defs/ACMEIssuer"
+        },
+        "ca": {
+          "$ref": "#/$defs/CAIssuer"
+        },
+        "name": {
+          "description": "Name of the ClusterIssuer.",
+          "maxLength": 253,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+          "type": "string"
+        },
+        "selfSigned": {
+          "$ref": "#/$defs/SelfSignedIssuer"
+        },
+        "vault": {
+          "$ref": "#/$defs/VaultIssuer"
+        }
+      },
+      "required": [
+        "name"
+      ],
       "type": "object"
     },
     "KEDAAddon": {
@@ -437,6 +635,38 @@
       },
       "type": "object"
     },
+    "RFC2136Solver": {
+      "additionalProperties": false,
+      "description": "RFC2136Solver uses dynamic DNS updates signed with a TSIG key.",
+      "properties": {
+        "nameserver": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "tsigAlgorithm": {
+          "enum": [
+            "HMACMD5",
+            "HMACSHA1",
+            "HMACSHA256",
+            "HMACSHA512"
+          ],
+          "type": "string"
+        },
+        "tsigKeyName": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "tsigSecretSecretRef": {
+          "$ref": "#/$defs/SecretKeyRef"
+        }
+      },
+      "required": [
+        "nameserver",
+        "tsigKeyName",
+        "tsigSecretSecretRef"
+      ],
+      "type": "object"
+    },
     "RegistrySpec": {
       "additionalProperties": false,
       "description": "RegistrySpec configures image and chart mirrors for air-gapped clusters.",
@@ -451,6 +681,47 @@
           "$ref": "#/$defs/ObjectRef"
         }
       },
+      "type": "object"
+    },
+    "Route53Solver": {
+      "additionalProperties": false,
+      "description": "Route53Solver uses AWS Route 53 with ambient credentials (IRSA).",
+      "properties": {
+        "hostedZoneID": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "SecretKeyRef": {
+      "additionalProperties": false,
+      "description": "SecretKeyRef references one key of a Secret by name. It never carries contents.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 253,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "SelfSignedIssuer": {
+      "additionalProperties": false,
+      "description": "SelfSignedIssuer issues self-signed certificates. It has no fields.",
+      "properties": {},
       "type": "object"
     },
     "ServerAuth": {
@@ -554,6 +825,25 @@
       },
       "type": "object"
     },
+    "SolverSelector": {
+      "additionalProperties": false,
+      "description": "SolverSelector limits a solver to some DNS zones or names.",
+      "properties": {
+        "dnsNames": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dnsZones": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "StorageSpec": {
       "additionalProperties": false,
       "description": "StorageSpec configures persistent storage.",
@@ -575,6 +865,92 @@
           "type": "string"
         }
       },
+      "type": "object"
+    },
+    "VaultAppRoleAuth": {
+      "additionalProperties": false,
+      "description": "VaultAppRoleAuth authenticates with an AppRole whose secret ID is in a Secret.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "roleId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "secretRef": {
+          "$ref": "#/$defs/SecretKeyRef"
+        }
+      },
+      "required": [
+        "path",
+        "roleId",
+        "secretRef"
+      ],
+      "type": "object"
+    },
+    "VaultAuth": {
+      "additionalProperties": false,
+      "description": "VaultAuth selects how cert-manager authenticates to Vault. Exactly one method must be set; token auth is not offered.",
+      "properties": {
+        "appRole": {
+          "$ref": "#/$defs/VaultAppRoleAuth"
+        },
+        "kubernetes": {
+          "$ref": "#/$defs/VaultKubernetesAuth"
+        }
+      },
+      "type": "object"
+    },
+    "VaultIssuer": {
+      "additionalProperties": false,
+      "description": "VaultIssuer signs with a HashiCorp Vault PKI role.",
+      "properties": {
+        "auth": {
+          "$ref": "#/$defs/VaultAuth"
+        },
+        "caBundleSecretRef": {
+          "$ref": "#/$defs/ObjectRef",
+          "description": "CABundleSecretRef names a Secret holding the CA that signed Vault's TLS certificate."
+        },
+        "namespace": {
+          "description": "Namespace is the Vault Enterprise namespace (optional).",
+          "type": "string"
+        },
+        "path": {
+          "description": "Path is the PKI sign path, e.g. pki_int/sign/kaio.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "server": {
+          "description": "Server is the https:// address of Vault.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "server",
+        "path",
+        "auth"
+      ],
+      "type": "object"
+    },
+    "VaultKubernetesAuth": {
+      "additionalProperties": false,
+      "description": "VaultKubernetesAuth authenticates with a Kubernetes ServiceAccount token.",
+      "properties": {
+        "mountPath": {
+          "type": "string"
+        },
+        "role": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "role"
+      ],
       "type": "object"
     }
   },
