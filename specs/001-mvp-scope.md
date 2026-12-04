@@ -1,7 +1,7 @@
 ---
 spec: 001
 title: MVP scope (v0.1) & acceptance criteria
-status: review
+status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
 related: [spec-000, spec-002, ADR-0004, ADR-0005, ADR-0006]
@@ -35,12 +35,13 @@ non-Kubernetes storage backends · multi-cluster.
 | `cert-manager` | jetstack/cert-manager | — | ServiceMonitor; expiry alert rules (monitoring) |
 | `monitoring` | prometheus-community/kube-prometheus-stack | — | scrapes all enabled addons; KAIO dashboards |
 | `keda` | kedacore/keda | cert-manager (optional) | webhook certs from cert-manager; default Prometheus scaler address → KAIO Prometheus; ServiceMonitor |
-| `kyverno` | kyverno/kyverno | cert-manager (optional) | ServiceMonitor; PolicyReports consumed by `doctor` |
+| `kyverno` | kyverno/kyverno + kyverno/kyverno-policies | cert-manager (optional) | ServiceMonitor; PolicyReports consumed by `doctor` |
 
 - Install order is a DAG; **wiring objects are applied in a final phase**
   after all addon CRDs exist.
-- Kyverno ships a baseline policy set in **Audit** mode by default; profile
-  `production` may set Enforce per policy.
+- Kyverno installs the **upstream Pod Security policies** (`kyverno/kyverno-policies`
+  chart, `baseline` by default, `restricted` optional) in **Audit** mode by default;
+  profile `production` may set Enforce per policy. KAIO does not fork or rewrite them.
 - Profiles: `dev`, `production` (HA replicas, PDBs, persistent storage, resource requests).
 
 ### 4.2 Configuration (detailed in spec 010)
@@ -171,7 +172,8 @@ Scenarios on kind under `test/eval/`; each breaks the platform, then asserts
 - `gitops` in MVP: doubles the delivery surface; `direct` first, `gitops` in v0.2.
 - Vector retrieval in MVP: needs an embedding model; BM25 is deterministic and air-gap friendly.
 
-## 8. Open questions
-- Kyverno baseline: adopt upstream Pod Security policies as-is, or a curated subset?
-- Minimum Helm/Kubernetes client versions to vendor.
-- Should `kaio doctor` read Kyverno PolicyReports or evaluate policies itself? (proposed: read reports)
+## 8. Decisions & open questions
+- ~~Kyverno baseline~~ → **decided:** upstream `kyverno-policies` (Pod Security), Audit by default.
+- ~~Doctor vs Kyverno~~ → **decided:** `doctor` reads PolicyReports; KAIO does not evaluate policies itself.
+- ~~Enterprise adoption kit before v0.1~~ → **deferred:** focus on product; revisit after v0.1.
+- Open: minimum Helm/Kubernetes client library versions to vendor (decide in implementation PR).
