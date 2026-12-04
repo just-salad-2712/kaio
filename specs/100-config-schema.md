@@ -1,7 +1,7 @@
 ---
 spec: 100
 title: "`kaio.yaml` configuration schema (v1alpha1)"
-status: review
+status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
 related: [spec-001, ADR-0005, ADR-0006]
@@ -206,7 +206,6 @@ Initial codes: `E_YAML`, `E_SCHEMA_TYPE`, `E_SCHEMA_ENUM`, `E_SCHEMA_REQUIRED`,
 - **Lenient parsing (ignore unknown fields):** friendlier, but silent typos are
   exactly the failure we are preventing.
 
-## 8. Open questions
-- Should `kubernetesVersion` be required for fully offline `validate`, or keep
-  it optional (compat check deferred to `plan` when absent)? Proposed: optional.
-- Typed field set for `cert-manager` and `keda` in v1alpha1 — none proposed; add via their 2xx specs.
+## 8. Decisions
+- `kubernetesVersion` is **optional**; when absent, the Kubernetes compat check runs in `plan`.
+- No typed fields for `cert-manager` and `keda` in v1alpha1; they are added via their 2xx specs when needed.
