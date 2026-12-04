@@ -93,8 +93,9 @@ spec:
 
 ### 4.4 Doctor rules (`cert-manager.*`)
 - `issuer-not-ready` (exists in spec 001) — evidence: issuer conditions.
-- `issuer-secret-missing` — referenced Secret does not exist (checked by
-  **name only** via the reader role's metadata access; contents never read).
+- `issuer-secret-missing` — derived **only from the issuer's status
+  conditions** (cert-manager reports a missing/invalid referenced Secret in
+  the `Ready` condition reason/message). KAIO never queries Secrets.
 - `acme-challenge-failing` — pending `Challenge` older than 10 min, with reason.
 - `ca-issuer-expiring` — CA certificate of a `ca` issuer expires in < 30 days
   (read from the issuer status / `Certificate` resource, not from the Secret).
@@ -102,12 +103,11 @@ spec:
 
 ## 5. Security considerations
 - **Secrets:** only `*SecretRef` names are accepted; the secret rule rejects
-  inline keys, tokens, TSIG secrets, AppRole secret IDs. Doctor checks Secret
-  existence through `metadata`-only access (`PartialObjectMetadata`), never `.data`;
-  the reader ClusterRole grants no `get` on secrets — existence is determined
-  from a metadata list scoped to the cert-manager namespace via a dedicated
-  Role limited to `list` with `PartialObjectMetadata` *(implementation must
-  confirm the API server does not return data; otherwise this rule is dropped)*.
+  inline keys, tokens, TSIG secrets, AppRole secret IDs. KAIO grants itself
+  **no** access to Secrets for this feature: Kubernetes RBAC cannot restrict
+  `get`/`list` on secrets to metadata (a `PartialObjectMetadata` request is
+  authorized with the same verb that returns full data), so existence checks
+  rely solely on cert-manager's issuer status.
 - **Least privilege for cloud DNS:** workload identity (IRSA, Azure/GCP
   workload identity) preferred and documented; static keys only for providers
   without an identity option.
@@ -121,7 +121,7 @@ spec:
 - [ ] AC3: An inline `apiToken: abc…` under a cloudflare solver fails with `E_SECRET_IN_CONFIG` without echoing the value.
 - [ ] AC4: On kind, a `selfSigned` and a `ca` issuer become Ready; a Certificate using `defaultIssuer` is issued.
 - [ ] AC5: KEDA and Kyverno webhooks use the internal CA chain even when `defaultIssuer` points to an unreachable ACME server (webhooks stay Ready).
-- [ ] AC6: Deleting the Secret referenced by a `ca` issuer produces `issuer-secret-missing`; no request reads Secret data (API audit log check).
+- [ ] AC6: Deleting the Secret referenced by a `ca` issuer produces `issuer-secret-missing` from the issuer condition; KAIO issues no request of any verb on `secrets` (API audit log check).
 - [ ] AC7: A failing HTTP-01 challenge (unroutable ingress) produces `acme-challenge-failing` with the challenge reason as untrusted evidence.
 - [ ] AC8: Removing an issuer from `kaio.yaml` removes its `ClusterIssuer` on the next apply/render; issuers not labelled `managed-by: kaio` are never touched.
 - [ ] AC9: In gitops mode, issuers appear in the last sync-wave of `kaio render` output.
@@ -130,6 +130,6 @@ spec:
 - **Leave issuers to `values`/manual YAML:** keeps today's failure modes.
 - **Namespaced Issuers:** more flexible, more surface; ClusterIssuers cover the common case for beta.
 
-## 8. Open questions
-- `issuer-secret-missing` depends on metadata-only access being sufficient
-  without `get` on Secrets; validate during implementation (see §5).
+## 8. Decisions
+- Secret existence is never checked directly (RBAC cannot grant metadata-only
+  access); `issuer-secret-missing` uses issuer status conditions only.
