@@ -126,6 +126,7 @@ Helm keys controlled by typed fields (the §4.4 conflict rule applies to them):
 | `monitoring.retention` | `prometheus.prometheusSpec.retention` (kube-prometheus-stack) |
 | `monitoring.storage.size` | `prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage` |
 | `monitoring.storage.storageClassName` | `prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName` |
+| `monitoring.grafana.enabled` | `grafana.enabled` (always set, default `true`) |
 | `kyverno.podSecurity.level` | `policies.podSecurityStandard` (kyverno-policies) — not set when `none` |
 | `kyverno.podSecurity.mode` | `policies.validationFailureAction` (kyverno-policies) — not set when level is `none` |
 
@@ -188,7 +189,12 @@ Initial codes: `E_YAML`, `E_SCHEMA_TYPE`, `E_SCHEMA_ENUM`, `E_SCHEMA_REQUIRED`,
 `E_SECRET_IN_CONFIG`, `E_UNSUPPORTED`, `E_FILE_NOT_FOUND`, `E_PATH_EXTERNAL`
 (a referenced path escapes the config directory, §5), `E_METRICS_SOURCE`.
 Spec 200 adds `E_DEPENDENCY_MISSING` (a `Hard` dependency is not enabled) and
-`E_INTERNAL` (a KAIO bug, never a problem in the file).
+`E_INTERNAL` (a KAIO bug, never a problem in the file). ADR-0014 adds
+`E_LICENSE_DENIED`: an enabled addon, or a deployed component of it, has a
+license matched by `spec.policy.licenses.deny`. Matching is case-insensitive;
+a deprecated SPDX id such as `AGPL-3.0` matches its `-only` and `-or-later`
+forms. A component switched off by its typed toggle (e.g.
+`monitoring.grafana.enabled: false`) is not checked.
 Spec 220 adds `E_ISSUER_*` codes. Codes starting with `W_` are **warnings**
 (`severity: warning` in `-o json`): they are reported but never fail validation.
 
@@ -230,7 +236,7 @@ Spec 220 adds `E_ISSUER_*` codes. Codes starting with `W_` are **warnings**
 - [x] AC13: Given `valuesFiles: ["../../etc/passwd"]`, when validating without `--allow-external-paths`, then it exits 1 and the file is not read.
 - [x] AC14: `kaio validate -o json` output validates against a published error schema.
 - [x] AC15: `metrics.source: external` requires exactly one of `url` (HTTPS) or `serviceRef`; `metrics.source: kaio` requires the `monitoring` addon enabled; violations yield `E_METRICS_SOURCE` (added by #28, spec 200 §4.9).
-- [ ] AC16: With `policy.licenses.deny: [AGPL-3.0-only, AGPL-3.0-or-later]` and `monitoring.grafana.enabled: true`, validation fails with `E_LICENSE_DENIED` naming Grafana and hinting `grafana.enabled: false`; with Grafana disabled it passes (ADR-0014).
+- [x] AC16: With `policy.licenses.deny: [AGPL-3.0-only, AGPL-3.0-or-later]` and `monitoring.grafana.enabled: true`, validation fails with `E_LICENSE_DENIED` naming Grafana and hinting `grafana.enabled: false`; with Grafana disabled it passes (ADR-0014).
 
 ## 7. Alternatives considered
 - **Plain Helmfile-like YAML without `apiVersion/kind`:** simpler, but no

@@ -13,7 +13,7 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 | M1 | Go foundation | `go.mod`, layout (`cmd/kaio`, `pkg/`, `internal/`, `api/v1alpha1`), cobra root + `version`, Makefile (`lint test build`), golangci-lint config, CI `go` job (build, vet, test -race, govulncheck), gomod Dependabot, CodeQL for Go | — | ✅ done |
 | M2 | Config | `api/v1alpha1` types, strict YAML decoding with line/col, defaulting, secret detection, path confinement, `validate`, `init`, JSON Schema generation + drift check | 100-AC1…AC15 | ✅ done |
 | M2b | Issuer config | spec 220 types (`cert-manager.issuers`, `defaultIssuer`), §4.3 validation codes, warning severity | 220-AC1 (validation), AC2, AC3 | ✅ done |
-| M3 | Engine core | ADR-0012 (Helm v4, k8s libs v0.37 lockstep); addon interface, registry + DAG, `ReadClient` (Secret-refusing), compat matrix loader + digest verification + `license` allowlist (ADR-0011/0014), installation record, Lease lock, audit sink | 200-AC1…AC5, AC9, AC10, AC14 | ⏳ ADR-0012, AC1–AC3 ✅ |
+| M3 | Engine core | ADR-0012 (Helm v4, k8s libs v0.37 lockstep); addon interface, registry + DAG, `ReadClient` (Secret-refusing), compat matrix loader + digest verification + `license` allowlist (ADR-0011/0014), installation record, Lease lock, audit sink | 200-AC1…AC5, AC9, AC10, AC14 | ⏳ ADR-0012, AC1–AC3, license allowlist ✅ |
 | M4 | Walking skeleton | Helm SDK executor, `plan` (client + server diff), `apply`, `status`, `uninstall` with **cert-manager** + managed ClusterIssuers; kind e2e job in CI | 001-AC1(partial), AC2, AC6; 200-AC6, AC8, AC12, AC13, AC15, AC16; 220-AC1 (render), AC4, AC5, AC8 | ⏳ |
 | M5 | Remaining addons | monitoring, KEDA, Kyverno (+ upstream policies) and wiring; profiles; `mirror list` | 001-AC1, AC3–AC5; 200-AC7, AC11 | ⏳ |
 | M5c | Storage | `storage` addon: aws-ebs (IRSA, encryption) / local-path / none, managed StorageClasses, pvc-autoresizer autoscale, rightsizing config (spec 230) | 230-AC1…AC5, AC7…AC9, AC11 | ⏳ |
@@ -39,6 +39,9 @@ before merge · no code without an accepted spec (all beta specs are accepted).
   override; volume shrink/migration is v0.2 (`backlog-v0.2.md`).
 - 2026-12-04 — spec 200 §4.2: documented MVP apply order and the `Dependencies(nil)`
   superset contract; new codes `E_DEPENDENCY_MISSING`, `E_INTERNAL` listed in spec 100 §4.7.
+- 2026-12-04 — spec 100 §4.7: `E_LICENSE_DENIED` matching rules (ADR-0014, AC16);
+  `monitoring.grafana.enabled` → `grafana.enabled` in the typed-field table; spec 200
+  §4.6 lists `license`/`upstream`/`components` in the compat matrix.
 
 Post-beta items live in [`backlog-v0.2.md`](backlog-v0.2.md).
 

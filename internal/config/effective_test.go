@@ -99,6 +99,8 @@ addons:
     versions:
       - version: "2"
         kubernetes: {min: "1.36", max: "1.37"}
+        license: Apache-2.0
+        upstream: https://example.com/keda
         charts: [{name: keda, repo: https://charts.example.com, version: "2", digest: "sha256:` + strings.Repeat("0", 64) + `"}]
 `))
 	if err != nil {

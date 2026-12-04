@@ -4,6 +4,11 @@
 #   (spec.addons.<name>.version); `appVersion` is informational.
 # - Chart digests are sha256 of the chart .tgz as published in the upstream
 #   Helm repository index. Image digests are added with the engine (M3).
+# - `license` (SPDX) and `upstream` are required for every addon version and
+#   for each `components` entry: deployed parts from other projects that ship
+#   their own images. Allowed licenses: ADR-0011 §3 / ADR-0014 §2.
+#   `disable` names the boolean typed field (under spec.addons.<addon>) that
+#   removes the component; `policy.licenses.deny` uses it in its hint.
 # - `kubernetes` is the tested range (spec 001 §4.8: three newest minors).
 schemaVersion: 1
 kubernetes: {min: "1.35", max: "1.37"}
@@ -13,6 +18,8 @@ addons:
     versions:
       - version: v1.21.3
         appVersion: v1.21.3
+        license: Apache-2.0
+        upstream: https://github.com/cert-manager/cert-manager
         charts:
           - name: cert-manager
             repo: https://charts.jetstack.io
@@ -23,6 +30,8 @@ addons:
     versions:
       - version: 2.21.1
         appVersion: 2.21.1
+        license: Apache-2.0
+        upstream: https://github.com/kedacore/keda
         charts:
           - name: keda
             repo: https://kedacore.github.io/charts
@@ -33,6 +42,8 @@ addons:
     versions:
       - version: 3.10.0
         appVersion: v1.20.0
+        license: Apache-2.0
+        upstream: https://github.com/kyverno/kyverno
         charts:
           - name: kyverno
             repo: https://kyverno.github.io/kyverno
@@ -47,6 +58,15 @@ addons:
     versions:
       - version: 94.4.2
         appVersion: v0.95.2
+        license: Apache-2.0
+        upstream: https://github.com/prometheus-community/helm-charts
+        components:
+          - {name: prometheus-operator, license: Apache-2.0, upstream: https://github.com/prometheus-operator/prometheus-operator}
+          - {name: prometheus, license: Apache-2.0, upstream: https://github.com/prometheus/prometheus}
+          - {name: alertmanager, license: Apache-2.0, upstream: https://github.com/prometheus/alertmanager}
+          - {name: kube-state-metrics, license: Apache-2.0, upstream: https://github.com/kubernetes/kube-state-metrics}
+          - {name: node-exporter, license: Apache-2.0, upstream: https://github.com/prometheus/node_exporter}
+          - {name: grafana, license: AGPL-3.0-only, upstream: https://github.com/grafana/grafana, disable: grafana.enabled}
         charts:
           - name: kube-prometheus-stack
             repo: https://prometheus-community.github.io/helm-charts

@@ -12,7 +12,8 @@ const (
 //	kaio:"required"         field must be present
 //	kaio:"enum=a|b|c"       allowed string values
 //	kaio:"format=dns1123"   string format, checked when non-empty
-//	                        (dns1123, dns1123subdomain, duration, quantity, k8sMinor, url)
+//	                        (dns1123, dns1123subdomain, duration, quantity, k8sMinor, url, spdx);
+//	                        on a list, enum and format apply to each element
 //	kaio:"min=1,max=65535"  bounds for integers
 //	kaio:"emptyIsUnset"     an empty mapping ({}) means the field is not set
 //	kaio:"free"             arbitrary YAML (Helm values escape hatch)
@@ -54,6 +55,7 @@ type PlatformSpec struct {
 	Audit     *AuditSpec     `json:"audit,omitempty"`
 	Server    *ServerSpec    `json:"server,omitempty"`
 	Metrics   *MetricsSpec   `json:"metrics,omitempty"`
+	Policy    *PolicySpec    `json:"policy,omitempty"`
 }
 
 // ClusterSpec selects the target cluster.
@@ -145,6 +147,14 @@ type MonitoringAddon struct {
 	AddonCommon `json:",inline"`
 	Retention   string       `json:"retention,omitempty" kaio:"format=duration"`
 	Storage     *StorageSpec `json:"storage,omitempty"`
+	Grafana     *GrafanaSpec `json:"grafana,omitempty"`
+}
+
+// GrafanaSpec toggles the Grafana component of kube-prometheus-stack.
+// Grafana is AGPL-3.0; organizations that deny AGPL disable it (ADR-0014).
+type GrafanaSpec struct {
+	// Enabled deploys Grafana (default true).
+	Enabled *bool `json:"enabled,omitempty"`
 }
 
 // StorageSpec configures persistent storage.
@@ -260,4 +270,16 @@ type ServiceRef struct {
 	Namespace string `json:"namespace" kaio:"required,format=dns1123"`
 	Name      string `json:"name" kaio:"required,format=dns1123"`
 	Port      int    `json:"port" kaio:"required,min=1,max=65535"`
+}
+
+// PolicySpec holds organization policies checked by validate.
+type PolicySpec struct {
+	Licenses *LicensePolicy `json:"licenses,omitempty"`
+}
+
+// LicensePolicy restricts the licenses of deployed components (ADR-0014).
+type LicensePolicy struct {
+	// Deny lists SPDX license identifiers, e.g. AGPL-3.0-only. Deprecated
+	// identifiers such as AGPL-3.0 match both their -only and -or-later forms.
+	Deny []string `json:"deny,omitempty" kaio:"format=spdx"`
 }
