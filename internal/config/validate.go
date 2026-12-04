@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
+	"github.com/just-salad-2712/kaio/internal/compat"
 )
 
 // Result is the outcome of loading and validating a kaio.yaml file.
@@ -15,6 +16,8 @@ type Result struct {
 	Platform *v1alpha1.Platform
 	// Diagnostics holds every error found, sorted by position.
 	Diagnostics Diagnostics
+	// Effective is the fully defaulted config; set only when valid.
+	Effective *Effective
 }
 
 // OK reports whether the config is valid.
@@ -88,6 +91,12 @@ func Validate(data []byte, opts Options) *Result {
 		r.Diagnostics = append(r.Diagnostics, semantic(doc)...)
 		r.Diagnostics = append(r.Diagnostics, scanSecrets(doc.root, "", doc.refPaths)...)
 		r.Diagnostics = append(r.Diagnostics, checkPaths(doc, opts)...)
+		m := compat.Default()
+		r.Diagnostics = append(r.Diagnostics, compatChecks(doc, builtinAddons, m)...)
+		r.Diagnostics = append(r.Diagnostics, conflicts(doc, builtinAddons)...)
+		if len(r.Diagnostics) == 0 {
+			r.Effective = computeEffective(doc, builtinAddons, m)
+		}
 	}
 	r.Diagnostics.Sort()
 	return r

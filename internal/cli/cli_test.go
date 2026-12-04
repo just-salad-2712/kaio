@@ -91,6 +91,10 @@ func TestValidateCommand(t *testing.T) {
 		{"invalid json", []string{"validate", "--file", bad, "-o", "json"}, ExitError, []string{`"code": "E_UNKNOWN_FIELD"`, `"line": 6`}},
 		{"missing file", []string{"validate", "-f", dir + "/none.yaml"}, ExitError, []string{"E_FILE_NOT_FOUND"}},
 		{"bad output flag", []string{"validate", "-o", "xml"}, ExitUsage, nil},
+		{"yaml needs effective", []string{"validate", "-f", example, "-o", "yaml"}, ExitUsage, nil},
+		{"effective yaml", []string{"validate", "-f", example, "--effective"}, ExitOK, []string{"podSecurityStandard: baseline", "digest: sha256:"}},
+		{"effective json", []string{"validate", "-f", example, "--effective", "-o", "json"}, ExitOK, []string{`"validationFailureAction": "Audit"`}},
+		{"effective invalid prints diagnostics", []string{"validate", "-f", bad, "--effective"}, ExitError, []string{"E_UNKNOWN_FIELD"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

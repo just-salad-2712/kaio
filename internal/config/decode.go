@@ -27,6 +27,8 @@ type document struct {
 	positions map[string]pos
 	// refPaths are typed fields tagged kaio:"ref" (Secret names, not values).
 	refPaths map[string]bool
+	// valuesFiles holds parsed valuesFiles per addon, in order.
+	valuesFiles map[string][]valuesFile
 }
 
 // decode parses data strictly into a Platform. It reports every problem it
@@ -42,7 +44,10 @@ func decode(data []byte) (*document, Diagnostics) {
 	d := &decoder{positions: map[string]pos{}, refPaths: map[string]bool{}}
 	p := &v1alpha1.Platform{}
 	d.decode(reflect.ValueOf(p).Elem(), root, "", fieldTags{})
-	return &document{platform: p, root: root, positions: d.positions, refPaths: d.refPaths}, append(diags, d.diags...)
+	return &document{
+		platform: p, root: root, positions: d.positions, refPaths: d.refPaths,
+		valuesFiles: map[string][]valuesFile{},
+	}, append(diags, d.diags...)
 }
 
 // parseSingleDocument parses exactly one YAML document and returns its root
@@ -137,7 +142,7 @@ func (d *decoder) decode(v reflect.Value, n *yaml.Node, path string, tags fieldT
 	case reflect.Struct:
 		d.decodeStruct(v, n, path)
 	case reflect.String:
-		if !d.expect(n, path, yaml.ScalarNode, "!!str", "a string", "quote the value, e.g. \"1.34\"") {
+		if !d.expect(n, path, yaml.ScalarNode, "!!str", "a string", "quote the value, e.g. \"1.36\"") {
 			return
 		}
 		v.SetString(n.Value)
@@ -325,7 +330,7 @@ var formats = map[string]struct {
 	"dns1123subdomain": {regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`), 253, "a DNS-1123 subdomain"},
 	"duration":         {regexp.MustCompile(`^[0-9]+(ms|s|m|h|d|w|y)$`), 32, "a duration such as 15d or 48h"},
 	"quantity":         {regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$`), 32, "a quantity such as 50Gi"},
-	"k8sMinor":         {regexp.MustCompile(`^1\.[0-9]{1,3}$`), 8, `a Kubernetes minor version such as "1.34"`},
+	"k8sMinor":         {regexp.MustCompile(`^1\.[0-9]{1,3}$`), 8, `a Kubernetes minor version such as "1.36"`},
 	"url":              {regexp.MustCompile(`^https://[^\s/@]+(/\S*)?$`), 2048, "an https:// URL without credentials"},
 }
 

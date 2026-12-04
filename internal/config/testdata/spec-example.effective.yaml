@@ -1,0 +1,83 @@
+apiVersion: kaio.io/v1alpha1
+kind: Platform
+metadata:
+  name: demo-cluster
+spec:
+  addons:
+    cert-manager:
+      appVersion: v1.21.3
+      charts:
+        - digest: sha256:9ec67938b2981d8b333af61b3fcf53e26b4f6f5deb7ccda3de4ea116bb373a17
+          name: cert-manager
+          repo: https://charts.jetstack.io
+          version: v1.21.3
+      enabled: true
+      namespace: cert-manager
+      values: {}
+      version: v1.21.3
+    keda:
+      appVersion: 2.21.1
+      charts:
+        - digest: sha256:76b45621e48e18c9872cdc0c46295e4cbac1236fd379d06bca38ef91d8fb883e
+          name: keda
+          repo: https://kedacore.github.io/charts
+          version: 2.21.1
+      enabled: true
+      namespace: keda
+      values: {}
+      version: 2.21.1
+    kyverno:
+      appVersion: v1.20.0
+      charts:
+        - digest: sha256:55961392dc0821eb367323f0e9585c061dd4407ef7ada921bd56ea1642c2a301
+          name: kyverno
+          repo: https://kyverno.github.io/kyverno
+          version: 3.10.0
+        - digest: sha256:d7cdc02db6b98670cfdebd87347b86128ba7d2cae4e4f1dcfb356784c2072237
+          name: kyverno-policies
+          repo: https://kyverno.github.io/kyverno
+          version: 3.10.0
+      enabled: true
+      namespace: kyverno
+      values:
+        policies:
+          podSecurityStandard: baseline
+          validationFailureAction: Audit
+      version: 3.10.0
+    monitoring:
+      appVersion: v0.95.2
+      charts:
+        - digest: sha256:c45ed0888fa9bd0128ad28074ee377e644af832bd4e0f819e35fe656a6b412d0
+          name: kube-prometheus-stack
+          repo: https://prometheus-community.github.io/helm-charts
+          version: 94.4.2
+      enabled: true
+      namespace: monitoring
+      values:
+        prometheus:
+          prometheusSpec:
+            retention: 15d
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  resources:
+                    requests:
+                      storage: 50Gi
+                  storageClassName: standard
+      version: 94.4.2
+  audit:
+    sink: stdout
+  cluster:
+    context: demo-cluster
+    kubernetesVersion: "1.36"
+  delivery:
+    mode: direct
+  knowledge:
+    dirs:
+      - ./runbooks
+  profile: production
+  registry:
+    chartMirror: oci://registry.example.com/charts
+    imageMirror: registry.example.com/kaio
+    pullSecretRef:
+      name: registry-pull
