@@ -126,9 +126,12 @@ Scenarios on kind under `test/eval/`; each breaks the platform, then asserts
 ## 5. Security considerations
 - **RBAC:** two ClusterRoles shipped — `kaio-reader` (get/list/watch, **no**
   `secrets`) and `kaio-applier` (scoped to addon namespaces + required CRDs).
-  `doctor`, `status`, `plan`, `mcp serve` must work with `kaio-reader` only.
-- **Secrets:** KAIO never requests `secrets` get/list in read paths; Helm
-  release state is read via the Helm storage driver only in `plan/apply`
+  `doctor`, `status`, `plan` (client-side diff), `mcp serve` must work with
+  `kaio-reader` only. *(Amended: server-side dry-run is authorized like a real
+  write, so read-only plans use a client-side diff — see spec 200 §4.3.)*
+- **Secrets:** KAIO never requests `secrets` get/list in read paths. Helm keeps
+  release state in Secrets, so read paths use KAIO's non-secret installation
+  record instead (spec 200 §4.4); Helm storage is touched only by `apply`
   (applier role). Outputs pass through a redaction filter (tokens, keys, JWTs).
 - **MCP:** stdio only; no network listener in v0.1. Cluster-originated strings
   are returned in fields marked `untrusted: true`; tool descriptions are static.
@@ -153,7 +156,7 @@ Scenarios on kind under `test/eval/`; each breaks the platform, then asserts
 - [ ] AC9: `kaio doctor --fail-on high` exits 2 when a high finding exists, else 0.
 
 **Security**
-- [ ] AC10: Running `status`, `doctor`, `plan`, and `mcp serve` with only `kaio-reader` succeeds; `kaio-reader` has no access to `secrets`.
+- [ ] AC10: Running `status`, `doctor`, `plan` (client-side diff), and `mcp serve` with only `kaio-reader` succeeds; `kaio-reader` has no access to `secrets` and no write verbs (amended, see spec 200 §4.3–4.4).
 - [ ] AC11 (E7): No CLI output, log line, audit record, or MCP response contains a Secret value or token (verified by injecting canary values and grepping all outputs).
 - [ ] AC12 (E6): Prompt-injection text from cluster objects appears only in fields marked `untrusted: true`.
 - [ ] AC13: Every `apply`, `uninstall`, and MCP tool call emits one audit record with actor, command, args hash, and result.
