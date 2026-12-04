@@ -217,7 +217,7 @@ query Prometheus with PromQL, read-only:
 - [x] AC2: For any config, the computed apply order is identical across 100 runs and equals the documented MVP order.
 - [x] AC3: A `Hard` dependency that is disabled yields `E_DEPENDENCY_MISSING` in `validate`.
 - [ ] AC4: `Render` and `Wiring` of every built-in addon are pure: golden-file tests pass with no cluster and no network.
-- [ ] AC5: `ReadClient` returns an error for any `Secret` get/list/watch and exposes no write methods (compile-time + unit test).
+- [x] AC5: `ReadClient` returns an error for any `Secret` get/list/watch and exposes no write methods (compile-time + unit test).
 - [ ] AC6: On kind, applying the same config twice results in an empty second plan and zero write API calls (audit + API server audit log check).
 - [ ] AC7: With `monitoring` disabled then enabled, `ServiceMonitor`s for the other addons appear; disabling again removes them.
 - [ ] AC8: A pre-existing, non-KAIO Helm release of an addon causes `E_FOREIGN_RELEASE` in `plan` and no changes.
