@@ -62,6 +62,7 @@ integrity · A7 users' local runbooks.
 | T15 | Tampering | KAIO takes over / clobbers foreign releases | `E_FOREIGN_RELEASE`, no adoption | 200-AC8 |
 | T16 | Info disclosure | Contributor leaks employer data into public repo | `.kaio-denylist`, gitleaks, push protection, CONTRIBUTING rules | pre-commit + CI |
 | T17 | Elevation | Container escape from compromised server pod | Non-root, RO rootfs, no caps, seccomp, NetworkPolicy, distroless | 500-AC13 |
+| T18 | DoS / cost | PVC autoscaler abused (or buggy) to grow volumes until quota/budget exhaustion | Opt-in per PVC limit, global `maxSize`, autoscale only on listed classes, ResourceQuota guidance, doctor `autoscale-at-limit` | 230-AC3, 230-AC5 |
 
 ### 4.4 Residual risks (accepted for beta)
 - R1: Read access to non-Secret cluster state (A3) by any `viewer`; mitigated
@@ -82,7 +83,7 @@ integrity · A7 users' local runbooks.
 This spec *is* the security consideration; it introduces no new surface.
 
 ## 6. Acceptance Criteria
-- [ ] AC1: Every threat T1–T17 references at least one acceptance criterion or CI control that exists in the repo (doc lint check).
+- [ ] AC1: Every threat T1–T18 references at least one acceptance criterion or CI control that exists in the repo (doc lint check).
 - [ ] AC2: Each spec that adds a network listener, credential, or trust boundary links to this spec in `related` (doc lint check).
 - [ ] AC3: Before tagging any beta, a checklist run confirms all "Verified by" items pass in CI (release skill step).
 
