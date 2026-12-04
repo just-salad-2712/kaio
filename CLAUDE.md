@@ -64,7 +64,11 @@ Trunk-based with release branches — see `docs/adr/0003-sdlc-and-branching-mode
 - New dependencies need justification in the PR (license must be
   Apache-2.0-compatible; no GPL/AGPL).
 
-## 5. When unsure
+## 5. Repo skills
+
+Use the skills in `.claude/skills/`: `write-spec`, `write-adr`, `new-addon`, `release`.
+
+## 6. When unsure
 
 Ask in the PR/issue instead of guessing. A smaller correct change beats a
 larger speculative one.
