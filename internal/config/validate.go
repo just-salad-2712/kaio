@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
 )
@@ -19,16 +20,35 @@ type Result struct {
 // OK reports whether the config is valid.
 func (r *Result) OK() bool { return len(r.Diagnostics) == 0 }
 
+// Options tunes validation.
+type Options struct {
+	// BaseDir is the directory referenced paths are resolved against. When
+	// empty (e.g. config submitted over MCP), no file is read.
+	BaseDir string
+	// AllowExternalPaths permits valuesFiles / knowledge.dirs outside BaseDir.
+	AllowExternalPaths bool
+}
+
 // LoadFile reads and validates the config at path (layers 1–3, offline).
-func LoadFile(path string) *Result {
+// opts.BaseDir defaults to the directory of path.
+func LoadFile(path string, opts Options) *Result {
 	data, err := readBounded(path)
 	if err != nil {
 		return &Result{Diagnostics: Diagnostics{{Code: EFileNotFound, File: path, Message: err.Error()}}}
 	}
-	r := Validate(data)
-	for i := range r.Diagnostics {
-		r.Diagnostics[i].File = path
+	if opts.BaseDir == "" {
+		opts.BaseDir = filepath.Dir(path)
 	}
+	r := Validate(data, opts)
+	for i := range r.Diagnostics {
+		if r.Diagnostics[i].File == "" {
+			r.Diagnostics[i].File = path
+		} else if !filepath.IsAbs(r.Diagnostics[i].File) {
+			// Diagnostics inside values files: show them relative to the config.
+			r.Diagnostics[i].File = filepath.Join(filepath.Dir(path), r.Diagnostics[i].File)
+		}
+	}
+	r.Diagnostics.Sort()
 	return r
 }
 
@@ -58,13 +78,16 @@ func readBounded(path string) ([]byte, error) {
 	return data, nil
 }
 
-// Validate decodes data and runs the schema and semantic layers.
-func Validate(data []byte) *Result {
+// Validate decodes data and runs the schema and semantic layers,
+// including the secret rule and path checks.
+func Validate(data []byte, opts Options) *Result {
 	doc, diags := decode(data)
 	r := &Result{Diagnostics: diags}
 	if doc != nil {
 		r.Platform = doc.platform
 		r.Diagnostics = append(r.Diagnostics, semantic(doc)...)
+		r.Diagnostics = append(r.Diagnostics, scanSecrets(doc.root, "", doc.refPaths)...)
+		r.Diagnostics = append(r.Diagnostics, checkPaths(doc, opts)...)
 	}
 	r.Diagnostics.Sort()
 	return r

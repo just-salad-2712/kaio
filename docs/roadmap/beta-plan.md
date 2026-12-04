@@ -11,7 +11,7 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 |---|---|---|---|---|
 | M0 | Specs | 000, 001, 002, 100, 200, 300, 400, 500; ADR-0001…0008 | — | ✅ done |
 | M1 | Go foundation | `go.mod`, layout (`cmd/kaio`, `pkg/`, `internal/`, `api/v1alpha1`), cobra root + `version`, Makefile (`lint test build`), golangci-lint config, CI `go` job (build, vet, test -race, govulncheck), gomod Dependabot, CodeQL for Go | — | ✅ done |
-| M2 | Config | `api/v1alpha1` types, strict YAML decoding with line/col, defaulting, secret detection, path confinement, `validate`, `init`, JSON Schema generation + drift check | 100-AC1…AC14 | 🚧 types + strict decode + `validate` (AC1–3, 7, 9) |
+| M2 | Config | `api/v1alpha1` types, strict YAML decoding with line/col, defaulting, secret detection, path confinement, `validate`, `init`, JSON Schema generation + drift check | 100-AC1…AC14 | 🚧 done: AC1–5, 7, 9, 13 |
 | M3 | Engine core | addon interface, registry + DAG, `ReadClient` (Secret-refusing), compat matrix loader + digest verification, installation record, Lease lock, audit sink | 200-AC1…AC5, AC9, AC10, AC14 | ⏳ |
 | M4 | Walking skeleton | Helm SDK executor, `plan` (client + server diff), `apply`, `status`, `uninstall` with **cert-manager**; kind e2e job in CI | 001-AC1(partial), AC2, AC6; 200-AC6, AC8, AC12, AC13, AC15, AC16 | ⏳ |
 | M5 | Remaining addons | monitoring, KEDA, Kyverno (+ upstream policies) and wiring; profiles; `mirror list` | 001-AC1, AC3–AC5; 200-AC7, AC11 | ⏳ |

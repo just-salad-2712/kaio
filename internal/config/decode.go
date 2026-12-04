@@ -25,6 +25,8 @@ type document struct {
 	platform  *v1alpha1.Platform
 	root      *yaml.Node
 	positions map[string]pos
+	// refPaths are typed fields tagged kaio:"ref" (Secret names, not values).
+	refPaths map[string]bool
 }
 
 // decode parses data strictly into a Platform. It reports every problem it
@@ -37,10 +39,10 @@ func decode(data []byte) (*document, Diagnostics) {
 	if root == nil {
 		return nil, diags
 	}
-	d := &decoder{positions: map[string]pos{}}
+	d := &decoder{positions: map[string]pos{}, refPaths: map[string]bool{}}
 	p := &v1alpha1.Platform{}
 	d.decode(reflect.ValueOf(p).Elem(), root, "", fieldTags{})
-	return &document{platform: p, root: root, positions: d.positions}, append(diags, d.diags...)
+	return &document{platform: p, root: root, positions: d.positions, refPaths: d.refPaths}, append(diags, d.diags...)
 }
 
 // parseSingleDocument parses exactly one YAML document and returns its root
@@ -96,6 +98,7 @@ func yamlError(err error) Diagnostic {
 type decoder struct {
 	diags     Diagnostics
 	positions map[string]pos
+	refPaths  map[string]bool
 }
 
 func (d *decoder) errorf(code Code, n *yaml.Node, path, hint, format string, args ...any) {
@@ -139,6 +142,9 @@ func (d *decoder) decode(v reflect.Value, n *yaml.Node, path string, tags fieldT
 		}
 		v.SetString(n.Value)
 		d.checkString(n, path, tags)
+		if tags.ref && d.refPaths != nil {
+			d.refPaths[path] = true
+		}
 	case reflect.Bool:
 		if !d.expect(n, path, yaml.ScalarNode, "!!bool", "a boolean (true or false)", "") {
 			return
@@ -385,6 +391,7 @@ func levenshtein(a, b string) int {
 type fieldTags struct {
 	required bool
 	free     bool
+	ref      bool
 	enum     []string
 	format   string
 	hasMin   bool
@@ -449,6 +456,8 @@ func parseTags(s string) fieldTags {
 			t.required = true
 		case "free":
 			t.free = true
+		case "ref":
+			t.ref = true
 		case "enum":
 			t.enum = strings.Split(v, "|")
 		case "format":

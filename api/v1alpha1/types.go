@@ -15,6 +15,7 @@ const (
 //	                        (dns1123, dns1123subdomain, duration, quantity, k8sMinor, url)
 //	kaio:"min=1"            minimum for integers
 //	kaio:"free"             arbitrary YAML (Helm values escape hatch)
+//	kaio:"ref"              holds the name of a Secret, never its contents
 
 // Platform is the root object of a kaio.yaml file.
 type Platform struct {
@@ -193,7 +194,7 @@ type ServerTLS struct {
 	// CertManager issues the certificate via cert-manager (wiring).
 	CertManager *bool `json:"certManager,omitempty"`
 	// SecretName references an existing TLS Secret (reference only).
-	SecretName string `json:"secretName,omitempty" kaio:"format=dns1123subdomain"`
+	SecretName string `json:"secretName,omitempty" kaio:"ref,format=dns1123subdomain"`
 }
 
 // ServerAuthMode selects how users authenticate to kaio-server.
