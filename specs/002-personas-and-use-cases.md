@@ -1,7 +1,7 @@
 ---
 spec: 002
 title: Personas & use cases
-status: review
+status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
 related: [spec-000, spec-001, ADR-0006]
