@@ -5,7 +5,7 @@ Every non-trivial KAIO feature is specified here **before** it is built.
 | # | Spec | Status |
 |---|------|--------|
 | 000 | [Vision & scope](000-vision.md) | accepted |
-| 001 | MVP scope & acceptance criteria | planned |
+| 001 | [MVP scope & acceptance criteria](001-mvp-scope.md) | review |
 | 002 | [Personas & use cases](002-personas-and-use-cases.md) | accepted |
 | 010 | `kaio.yaml` config schema | planned |
 | 020 | Addon interface & plugin model | planned |
