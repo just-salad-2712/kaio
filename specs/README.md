@@ -6,6 +6,7 @@ Every non-trivial KAIO feature is specified here **before** it is built.
 |---|------|--------|
 | 000 | [Vision & scope](000-vision.md) | accepted |
 | 001 | MVP scope & acceptance criteria | planned |
+| 002 | [Personas & use cases](002-personas-and-use-cases.md) | accepted |
 | 010 | `kaio.yaml` config schema | planned |
 | 020 | Addon interface & plugin model | planned |
 | 030 | MCP server (read-only) | planned |
