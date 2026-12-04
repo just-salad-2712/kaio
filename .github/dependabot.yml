@@ -7,8 +7,10 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  # Enable once go.mod exists:
-  # - package-ecosystem: gomod
-  #   directory: /
-  #   schedule:
-  #     interval: weekly
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      gomod:
+        patterns: ["*"]

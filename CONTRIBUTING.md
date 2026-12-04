@@ -39,6 +39,18 @@ pre-commit run --all-files
 The pre-commit hooks run secret scanning (gitleaks) and a local denylist
 check — see [Leak prevention](#leak-prevention).
 
+### Go
+
+Requires Go ≥ 1.26; the exact toolchain is pinned in `go.mod` and fetched
+automatically (`GOTOOLCHAIN=auto`). Never disable checksum verification.
+
+```bash
+make help     # list targets
+make check    # tidy-check + vet + lint + test (what CI runs)
+make vuln     # govulncheck
+make build    # bin/kaio
+```
+
 ## Leak prevention
 
 KAIO is a public repo built by people who work on private infrastructure.

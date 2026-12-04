@@ -28,7 +28,11 @@
         "strict_required_status_checks_policy": false,
         "required_status_checks": [
           { "context": "secret scan (full history)" },
-          { "context": "dependency review" }
+          { "context": "dependency review" },
+          { "context": "go build & test" },
+          { "context": "go lint" },
+          { "context": "govulncheck" },
+          { "context": "codeql (go)" }
         ]
       }
     }
