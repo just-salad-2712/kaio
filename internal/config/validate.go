@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
+	"github.com/just-salad-2712/kaio/internal/addons/registry"
 	"github.com/just-salad-2712/kaio/internal/compat"
 )
 
@@ -97,6 +98,12 @@ func Validate(data []byte, opts Options) *Result {
 		r.Diagnostics = append(r.Diagnostics, compatChecks(doc, builtinAddons, m)...)
 		r.Diagnostics = append(r.Diagnostics, conflicts(doc, builtinAddons)...)
 		r.Diagnostics = append(r.Diagnostics, issuerChecks(doc)...)
+		reg, err := registry.Builtin()
+		if err != nil {
+			r.Diagnostics = append(r.Diagnostics, internalError(err))
+		} else {
+			r.Diagnostics = append(r.Diagnostics, dependencyChecks(doc, reg)...)
+		}
 		if r.Diagnostics.Errors() == 0 {
 			r.Effective = computeEffective(doc, builtinAddons, m)
 		}

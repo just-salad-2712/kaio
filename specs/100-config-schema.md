@@ -185,8 +185,10 @@ first-fail). `-o json` emits them as an array with a stable schema.
 Initial codes: `E_YAML`, `E_SCHEMA_TYPE`, `E_SCHEMA_ENUM`, `E_SCHEMA_REQUIRED`,
 `E_UNKNOWN_FIELD`, `E_UNKNOWN_ADDON`, `E_NAMESPACE_CONFLICT`,
 `E_VERSION_UNSUPPORTED`, `E_K8S_INCOMPATIBLE`, `E_VALUES_CONFLICT`,
-`E_SECRET_IN_CONFIG`, `E_UNSUPPORTED`, `E_FILE_NOT_FOUND`, `E_PATH_EXTERNAL`, `E_METRICS_SOURCE`
-(a referenced path escapes the config directory, §5).
+`E_SECRET_IN_CONFIG`, `E_UNSUPPORTED`, `E_FILE_NOT_FOUND`, `E_PATH_EXTERNAL`
+(a referenced path escapes the config directory, §5), `E_METRICS_SOURCE`.
+Spec 200 adds `E_DEPENDENCY_MISSING` (a `Hard` dependency is not enabled) and
+`E_INTERNAL` (a KAIO bug, never a problem in the file).
 Spec 220 adds `E_ISSUER_*` codes. Codes starting with `W_` are **warnings**
 (`severity: warning` in `-o json`): they are reported but never fail validation.
 

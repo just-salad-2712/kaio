@@ -7,6 +7,8 @@ import (
 	"io"
 
 	"github.com/spf13/cobra"
+
+	"github.com/just-salad-2712/kaio/internal/addons/registry"
 )
 
 // Exit codes shared by all commands.
@@ -34,6 +36,13 @@ declarative kaio.yaml, with read-only diagnostics and an AI-safe MCP server.`,
 		SilenceErrors:     true,
 		CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true},
 		Args:              usageArgs(cobra.NoArgs),
+		// The built-in addon graph is validated once, at startup (spec 200 AC1).
+		PersistentPreRunE: func(*cobra.Command, []string) error {
+			if _, err := registry.Builtin(); err != nil {
+				return fmt.Errorf("built-in addon registry: %w", err)
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},

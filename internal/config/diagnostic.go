@@ -28,6 +28,8 @@ const (
 	EFileNotFound       Code = "E_FILE_NOT_FOUND"
 	EPathExternal       Code = "E_PATH_EXTERNAL"
 	EMetricsSource      Code = "E_METRICS_SOURCE"
+	EDependencyMissing  Code = "E_DEPENDENCY_MISSING"
+	EInternal           Code = "E_INTERNAL"
 
 	// cert-manager issuers (spec 220 §4.3).
 	EIssuerDuplicate       Code = "E_ISSUER_DUPLICATE"
@@ -61,6 +63,7 @@ var AllCodes = []Code{
 	EYAML, ESchemaType, ESchemaEnum, ESchemaRequired, EUnknownField, EUnknownAddon,
 	ENamespaceConflict, EVersionUnsupported, EK8sIncompatible, EValuesConflict,
 	ESecretInConfig, EUnsupported, EFileNotFound, EPathExternal, EMetricsSource,
+	EDependencyMissing, EInternal,
 	EIssuerDuplicate, EIssuerType, EIssuerDefaultUnknown, EIssuerACMEEmail,
 	EIssuerACMEStagingProd, EIssuerURL, WIssuerACMEAirgap,
 }
