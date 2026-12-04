@@ -66,7 +66,11 @@ func (g *generator) schemaFor(t reflect.Type, tags config.FieldTags) map[string]
 			g.defs[name] = nil // reserve against recursion
 			g.defs[name] = g.object(t)
 		}
-		return map[string]any{"$ref": "#/$defs/" + name}
+		ref := map[string]any{"$ref": "#/$defs/" + name}
+		if tags.EmptyIsUnset {
+			return map[string]any{"anyOf": []any{map[string]any{"type": "object", "maxProperties": 0}, ref}}
+		}
+		return ref
 	case reflect.String:
 		s := map[string]any{"type": "string"}
 		if len(tags.Enum) > 0 {
@@ -95,6 +99,9 @@ func (g *generator) schemaFor(t reflect.Type, tags config.FieldTags) map[string]
 		s := map[string]any{"type": "integer"}
 		if tags.HasMin {
 			s["minimum"] = tags.Min
+		}
+		if tags.HasMax {
+			s["maximum"] = tags.Max
 		}
 		return s
 	case reflect.Slice:

@@ -121,6 +121,26 @@ func semantic(doc *document) Diagnostics {
 		at(ESchemaRequired, "spec.audit", "set spec.audit.path", "audit.path is required when audit.sink is file")
 	}
 
+	if m := spec.Metrics; m != nil {
+		hasURL, hasSvc := m.URL != "", m.ServiceRef != nil
+		switch m.Source {
+		case v1alpha1.MetricsExternal:
+			if hasURL == hasSvc {
+				at(EMetricsSource, "spec.metrics", "set exactly one of url (https) or serviceRef",
+					"metrics.source external needs exactly one of url or serviceRef")
+			}
+		case "", v1alpha1.MetricsKAIO:
+			if hasURL || hasSvc {
+				at(EMetricsSource, "spec.metrics", "remove url/serviceRef or set source: external",
+					"metrics.source kaio uses the monitoring addon; url and serviceRef apply only to source external")
+			}
+			if mon := spec.Addons.Monitoring; mon == nil || !mon.IsEnabled() {
+				at(EMetricsSource, "spec.metrics", "enable spec.addons.monitoring or set source: external",
+					"metrics.source kaio requires the monitoring addon to be enabled")
+			}
+		}
+	}
+
 	owner := map[string]string{}
 	for _, a := range declaredAddons(&spec.Addons) {
 		ns, nsPath := a.common.Namespace, "spec.addons."+a.name+".namespace"
