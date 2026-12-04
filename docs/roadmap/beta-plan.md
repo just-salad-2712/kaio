@@ -10,7 +10,7 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 | # | Milestone | Scope (PR-sized steps) | ACs | Status |
 |---|---|---|---|---|
 | M0 | Specs | 000, 001, 002, 100, 200, 300, 400, 500; ADR-0001…0008 | — | ✅ done |
-| M1 | Go foundation | `go.mod`, layout (`cmd/kaio`, `pkg/`, `internal/`, `api/v1alpha1`), cobra root + `version`, Makefile (`lint test build`), golangci-lint config, CI `go` job (build, vet, test -race, govulncheck), gomod Dependabot, CodeQL for Go | — | ⏳ blocked: Go module proxy not reachable from authoring sandbox |
+| M1 | Go foundation | `go.mod`, layout (`cmd/kaio`, `pkg/`, `internal/`, `api/v1alpha1`), cobra root + `version`, Makefile (`lint test build`), golangci-lint config, CI `go` job (build, vet, test -race, govulncheck), gomod Dependabot, CodeQL for Go | — | ✅ done |
 | M2 | Config | `api/v1alpha1` types, strict YAML decoding with line/col, defaulting, secret detection, path confinement, `validate`, `init`, JSON Schema generation + drift check | 100-AC1…AC14 | ⏳ |
 | M3 | Engine core | addon interface, registry + DAG, `ReadClient` (Secret-refusing), compat matrix loader + digest verification, installation record, Lease lock, audit sink | 200-AC1…AC5, AC9, AC10, AC14 | ⏳ |
 | M4 | Walking skeleton | Helm SDK executor, `plan` (client + server diff), `apply`, `status`, `uninstall` with **cert-manager**; kind e2e job in CI | 001-AC1(partial), AC2, AC6; 200-AC6, AC8, AC12, AC13, AC15, AC16 | ⏳ |
@@ -23,7 +23,8 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 | — | Beta tag | maintainer tags `v0.1.0-beta.1` on `release-0.1` (agents never tag) | ADR-0007 exit criteria | ⏳ |
 
 ## Environment notes for contributors / agents
-- Go ≥ 1.24. Module downloads require access to `proxy.golang.org` and
-  `sum.golang.org`; never disable checksum verification (`GOSUMDB=off`,
+- Go ≥ 1.26 (Go 1.24/1.25 are out of upstream support); the toolchain is
+  pinned via the `toolchain` directive in `go.mod`. Module downloads require
+  access to `proxy.golang.org` and `sum.golang.org`; never disable checksum verification (`GOSUMDB=off`,
   `GOFLAGS=-insecure`) to work around network limits.
 - Kubernetes e2e runs on kind in GitHub Actions; local runs need Docker.
