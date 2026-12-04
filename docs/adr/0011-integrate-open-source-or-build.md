@@ -1,6 +1,6 @@
 # ADR-0011: Integrate truly open components; build what is KAIO's own value
 
-- **Status:** accepted
+- **Status:** accepted (§2 "License" row superseded by ADR-0014)
 - **Date:** 2026-12-04
 
 ## Context
