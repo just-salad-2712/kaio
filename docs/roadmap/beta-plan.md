@@ -1,0 +1,29 @@
+# v0.1.0-beta implementation plan
+
+Living plan for reaching the beta defined in ADR-0007. Specs are the source of
+truth; this file only orders the work. Update the status column in the same PR
+that completes a milestone.
+
+Rules: one concern per PR · every PR lists the ACs it satisfies · CI green
+before merge · no code without an accepted spec (all beta specs are accepted).
+
+| # | Milestone | Scope (PR-sized steps) | ACs | Status |
+|---|---|---|---|---|
+| M0 | Specs | 000, 001, 002, 100, 200, 300, 400, 500; ADR-0001…0008 | — | ✅ done |
+| M1 | Go foundation | `go.mod`, layout (`cmd/kaio`, `pkg/`, `internal/`, `api/v1alpha1`), cobra root + `version`, Makefile (`lint test build`), golangci-lint config, CI `go` job (build, vet, test -race, govulncheck), gomod Dependabot, CodeQL for Go | — | ⏳ blocked: Go module proxy not reachable from authoring sandbox |
+| M2 | Config | `api/v1alpha1` types, strict YAML decoding with line/col, defaulting, secret detection, path confinement, `validate`, `init`, JSON Schema generation + drift check | 100-AC1…AC14 | ⏳ |
+| M3 | Engine core | addon interface, registry + DAG, `ReadClient` (Secret-refusing), compat matrix loader + digest verification, installation record, Lease lock, audit sink | 200-AC1…AC5, AC9, AC10, AC14 | ⏳ |
+| M4 | Walking skeleton | Helm SDK executor, `plan` (client + server diff), `apply`, `status`, `uninstall` with **cert-manager**; kind e2e job in CI | 001-AC1(partial), AC2, AC6; 200-AC6, AC8, AC12, AC13, AC15, AC16 | ⏳ |
+| M5 | Remaining addons | monitoring, KEDA, Kyverno (+ upstream policies) and wiring; profiles; `mirror list` | 001-AC1, AC3–AC5; 200-AC7, AC11 | ⏳ |
+| M6 | Doctor | finding model, ≥20 rules, `--security`, SARIF, `--fail-on`; eval scenarios E1–E5 | 001-AC7…AC9 | ⏳ |
+| M7 | Knowledge + MCP | embedded knowledge pack, BM25, local runbooks; MCP stdio tools, envelope, sanitization, audit; E6/E7 | 001-AC11…AC16; 300-AC1…AC10 | ⏳ |
+| M8 | kaio-server | server chart, hardening, leader-elected scans, REST API, MCP HTTP, OIDC/TokenReview auth, headers, rate limits | 500-AC1…AC5, AC8…AC13 | ⏳ |
+| M9 | Web UI | templates + htmx pages, CSP, browser tests (XSS/CSP), accessibility | 500-AC6, AC7, AC14 | ⏳ |
+| M10 | Release | goreleaser, cosign keyless, SBOM, SLSA provenance, quickstart doc tested in CI, threat-model checklist | 001-AC17, AC18; 400-AC1…AC3 | ⏳ |
+| — | Beta tag | maintainer tags `v0.1.0-beta.1` on `release-0.1` (agents never tag) | ADR-0007 exit criteria | ⏳ |
+
+## Environment notes for contributors / agents
+- Go ≥ 1.24. Module downloads require access to `proxy.golang.org` and
+  `sum.golang.org`; never disable checksum verification (`GOSUMDB=off`,
+  `GOFLAGS=-insecure`) to work around network limits.
+- Kubernetes e2e runs on kind in GitHub Actions; local runs need Docker.
