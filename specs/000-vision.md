@@ -4,7 +4,7 @@ title: Vision & scope
 status: review
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [ADR-0002, ADR-0003, ADR-0004, ADR-0005]
+related: [ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, spec-001, spec-002]
 ---
 
 # Vision & scope
@@ -47,8 +47,10 @@ layer** on top — it generates for them, it does not replace them.
 - **A. Platform knowledge (core)** — dependency graph, wiring, compat matrix, doctor rules.
 - **C. Regulated-ready (design principle)** — air-gap, audit log, least-privilege
   RBAC, signed artifacts, no Secret exposure. Applies to every feature.
-- **B. Ops & AI (built on A)** — `doctor`, troubleshooting, MCP server
-  (read-only by default).
+- **B. Safe AI operations: knowledge + harness (built on A)** — KAIO is the
+  retrieval source and the guardrail layer for AI agents on Kubernetes:
+  `doctor` evidence, knowledge search, MCP tools behind tiered permissions,
+  approvals, and audit. No embedded LLM (ADR-0006).
 
 ## 3. Goals
 - One declarative `kaio.yaml` describes the addon platform; desired state lives in Git.
@@ -71,26 +73,49 @@ layer** on top — it generates for them, it does not replace them.
 |---|---|
 | MVP (`v0.1`) | CLI, 3–4 deep addons, `plan/apply/status/doctor`, `direct` mode, read-only MCP (stdio) |
 | `v0.2–0.3` | `gitops` mode, Addon Packs, more addons, compat matrix automation |
-| `v0.4+` | `kaio-server`: MCP over HTTP, write tools with approvals, HA (stateless + leader election) |
+| `v0.4+` | `kaio-server`: MCP over HTTP, agent harness plan/apply tiers with approvals, vector retrieval (optional), HA (stateless + leader election) |
 | later | Web UI, pluggable SQL/etcd storage backends, DR verification (`kaio dr verify`), multi-cluster |
 
 Architecture constraints already decided: Go-first (ADR-0004); desired state
 in Git, runtime state behind a pluggable `Store` with Kubernetes CRDs as
 default backend (ADR-0005).
 
-## 6. Target users
+## 6. Enterprise adoption path
+KAIO is incubated as open source, then adopted by organizations — including
+regulated ones. Adoption must be possible **without forking** and in steps of
+increasing risk:
+
+| Step | What KAIO does | Cluster changes |
+|---|---|---|
+| 1. Observe | `doctor`, `doctor --security`, MCP read-only | none |
+| 2. Plan | generates plans / GitOps PRs; humans apply via existing pipelines | none by KAIO |
+| 3. Apply | applies in dev/staging, then production, via approvals | yes, gated |
+
+**What enterprises need from KAIO (tracked as specs):**
+- Threat model, security design docs, vulnerability-disclosure SLA, support/LTS policy.
+- Signed releases, SBOM, provenance; OpenSSF Best Practices + Scorecard.
+- Control mapping: which KAIO controls support common frameworks
+  (e.g. ISO 27001, PCI DSS, local banking regulators).
+- Organization-specific content kept **outside** this repo: private Addon
+  Packs, policy packs, internal runbooks indexed locally, custom profiles.
+
+Organization-specific identifiers never enter this public repository
+(see CONTRIBUTING.md, Leak prevention).
+
+## 7. Target users
 - Platform / DevOps engineers running 1–N clusters (AKS, EKS, GKE, kind/k3d).
 - Teams in regulated environments needing air-gap, audit, least privilege.
 
-## 7. Success criteria (MVP)
+## 8. Success criteria (MVP)
 - Empty cluster → healthy, correctly wired addon set with one `kaio apply`.
 - Re-running `kaio apply` makes no changes (idempotent).
 - `kaio doctor` detects the misconfigurations listed in spec 001.
 - An MCP client can query status/doctor with read-only RBAC only.
 - No Secret values appear in any CLI output, log, or MCP response.
 
-## 8. Open questions
+## 9. Open questions
 - ~~Q1: Primary differentiator~~ → resolved: §2 (A core, C principle, B on top).
-- Q2: MVP addon set — which 3–4? → spec 001.
-- Q3: `direct` only in MVP, `gitops` in v0.2? (proposed above)
+- ~~Q2: MVP addon set~~ → resolved: cert-manager, kube-prometheus-stack, KEDA, Kyverno (spec 001).
+- ~~Q3~~ → `direct` only in MVP; `gitops` in v0.2.
 - Q4: Config format: CRD-style `apiVersion/kind` from day one + JSON Schema? → spec 010.
+- Q5: Project model (pure OSS / open-core / OSS + services) and governance → ADR-0007 (later).
