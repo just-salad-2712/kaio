@@ -90,6 +90,8 @@ func TestSchemaAgreesWithDecoder(t *testing.T) {
 		"replicas zero":   h + "spec: {server: {replicas: 0}}\n",
 		"bad duration":    h + "spec: {addons: {monitoring: {retention: 2weeks}}}\n",
 		"argocd required": h + "spec: {delivery: {mode: gitops, argocd: {path: p}}}\n",
+		"port too large":  h + "spec: {metrics: {source: external, serviceRef: {namespace: m, name: p, port: 70000}}}\n",
+		"partial ref":     h + "spec: {metrics: {serviceRef: {name: p}}}\n",
 	}
 	for name, y := range invalid {
 		if err := s.Validate(yamlToJSON(t, y)); err == nil {

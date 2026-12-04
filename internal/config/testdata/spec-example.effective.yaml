@@ -75,6 +75,8 @@ spec:
   knowledge:
     dirs:
       - ./runbooks
+  metrics:
+    source: kaio
   profile: production
   registry:
     chartMirror: oci://registry.example.com/charts

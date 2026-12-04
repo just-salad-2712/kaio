@@ -11,7 +11,7 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 |---|---|---|---|---|
 | M0 | Specs | 000, 001, 002, 100, 200, 210, 220, 230, 300, 400, 500; ADR-0001…0011 | — | ✅ done |
 | M1 | Go foundation | `go.mod`, layout (`cmd/kaio`, `pkg/`, `internal/`, `api/v1alpha1`), cobra root + `version`, Makefile (`lint test build`), golangci-lint config, CI `go` job (build, vet, test -race, govulncheck), gomod Dependabot, CodeQL for Go | — | ✅ done |
-| M2 | Config | `api/v1alpha1` types, strict YAML decoding with line/col, defaulting, secret detection, path confinement, `validate`, `init`, JSON Schema generation + drift check | 100-AC1…AC14 | ✅ done |
+| M2 | Config | `api/v1alpha1` types, strict YAML decoding with line/col, defaulting, secret detection, path confinement, `validate`, `init`, JSON Schema generation + drift check | 100-AC1…AC15 | ✅ done |
 | M2b | Issuer config | spec 220 types (`cert-manager.issuers`, `defaultIssuer`), §4.3 validation codes, warning severity | 220-AC1 (validation), AC2, AC3 | ✅ done |
 | M3 | Engine core | ADR-0012 (Helm v4, k8s libs v0.37 lockstep); addon interface, registry + DAG, `ReadClient` (Secret-refusing), compat matrix loader + digest verification + `license` allowlist (ADR-0011), installation record, Lease lock, audit sink | 200-AC1…AC5, AC9, AC10, AC14 | ⏳ |
 | M4 | Walking skeleton | Helm SDK executor, `plan` (client + server diff), `apply`, `status`, `uninstall` with **cert-manager** + managed ClusterIssuers; kind e2e job in CI | 001-AC1(partial), AC2, AC6; 200-AC6, AC8, AC12, AC13, AC15, AC16; 220-AC1 (render), AC4, AC5, AC8 | ⏳ |

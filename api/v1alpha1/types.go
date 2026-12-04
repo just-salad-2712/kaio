@@ -13,7 +13,8 @@ const (
 //	kaio:"enum=a|b|c"       allowed string values
 //	kaio:"format=dns1123"   string format, checked when non-empty
 //	                        (dns1123, dns1123subdomain, duration, quantity, k8sMinor, url)
-//	kaio:"min=1"            minimum for integers
+//	kaio:"min=1,max=65535"  bounds for integers
+//	kaio:"emptyIsUnset"     an empty mapping ({}) means the field is not set
 //	kaio:"free"             arbitrary YAML (Helm values escape hatch)
 //	kaio:"ref"              holds the name of a Secret, never its contents
 
@@ -52,6 +53,7 @@ type PlatformSpec struct {
 	Knowledge *KnowledgeSpec `json:"knowledge,omitempty"`
 	Audit     *AuditSpec     `json:"audit,omitempty"`
 	Server    *ServerSpec    `json:"server,omitempty"`
+	Metrics   *MetricsSpec   `json:"metrics,omitempty"`
 }
 
 // ClusterSpec selects the target cluster.
@@ -229,4 +231,33 @@ type OIDCSpec struct {
 type ServerIngress struct {
 	Enabled *bool  `json:"enabled,omitempty"`
 	Host    string `json:"host,omitempty" kaio:"format=dns1123subdomain"`
+}
+
+// MetricsSource selects the Prometheus that doctor queries (spec 200 §4.9).
+type MetricsSource string
+
+// Metrics sources.
+const (
+	MetricsKAIO     MetricsSource = "kaio"
+	MetricsExternal MetricsSource = "external"
+)
+
+// MetricsSpec selects the Prometheus-compatible endpoint used by doctor.
+// With source kaio, KAIO's monitoring addon is used; with source external,
+// exactly one of URL or ServiceRef must be set.
+type MetricsSpec struct {
+	Source MetricsSource `json:"source,omitempty" kaio:"enum=kaio|external"`
+	// URL of an external Prometheus/Thanos/Mimir query endpoint (https).
+	URL string `json:"url,omitempty" kaio:"format=url"`
+	// ServiceRef points at an in-cluster Prometheus Service.
+	ServiceRef *ServiceRef `json:"serviceRef,omitempty" kaio:"emptyIsUnset"`
+	// BearerTokenSecretRef names a Secret holding a bearer token (reference only).
+	BearerTokenSecretRef *SecretKeyRef `json:"bearerTokenSecretRef,omitempty" kaio:"emptyIsUnset"`
+}
+
+// ServiceRef references an in-cluster Service port.
+type ServiceRef struct {
+	Namespace string `json:"namespace" kaio:"required,format=dns1123"`
+	Name      string `json:"name" kaio:"required,format=dns1123"`
+	Port      int    `json:"port" kaio:"required,min=1,max=65535"`
 }

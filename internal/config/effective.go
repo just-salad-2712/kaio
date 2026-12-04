@@ -31,6 +31,7 @@ type EffectiveSpec struct {
 	Knowledge *v1alpha1.KnowledgeSpec   `json:"knowledge,omitempty"`
 	Audit     v1alpha1.AuditSpec        `json:"audit"`
 	Server    *v1alpha1.ServerSpec      `json:"server,omitempty"`
+	Metrics   v1alpha1.MetricsSpec      `json:"metrics"`
 }
 
 // EffectiveAddon is one addon after defaulting and values merging.
@@ -94,6 +95,12 @@ func computeEffective(doc *document, defs []addonDef, m *compat.Matrix) *Effecti
 	}
 	if es.Audit.Sink == "" {
 		es.Audit.Sink = v1alpha1.AuditStdout
+	}
+	if s.Metrics != nil {
+		es.Metrics = *s.Metrics
+	}
+	if es.Metrics.Source == "" {
+		es.Metrics.Source = v1alpha1.MetricsKAIO
 	}
 	if s.Server != nil {
 		srv := *s.Server

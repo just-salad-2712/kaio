@@ -135,6 +135,9 @@ func (d *decoder) decode(v reflect.Value, n *yaml.Node, path string, tags fieldT
 	}
 	switch v.Kind() {
 	case reflect.Pointer:
+		if tags.emptyIsUnset && n.Kind == yaml.MappingNode && len(n.Content) == 0 {
+			return
+		}
 		if v.IsNil() {
 			v.Set(reflect.New(v.Type().Elem()))
 		}
@@ -167,6 +170,10 @@ func (d *decoder) decode(v reflect.Value, n *yaml.Node, path string, tags fieldT
 		}
 		if tags.hasMin && i < tags.min {
 			d.errorf(ESchemaType, n, path, "", "must be at least %d", tags.min)
+			return
+		}
+		if tags.hasMax && i > tags.max {
+			d.errorf(ESchemaType, n, path, "", "must be at most %d", tags.max)
 			return
 		}
 		v.SetInt(int64(i))
@@ -353,12 +360,19 @@ type FieldTags struct {
 	Format   string
 	HasMin   bool
 	Min      int
+	HasMax   bool
+	Max      int
+	// EmptyIsUnset: an empty mapping means "not set".
+	EmptyIsUnset bool
 }
 
 // ParseFieldTags parses a `kaio` struct tag.
 func ParseFieldTags(tag string) FieldTags {
 	t := parseTags(tag)
-	return FieldTags{Required: t.required, Free: t.free, Ref: t.ref, Enum: t.enum, Format: t.format, HasMin: t.hasMin, Min: t.min}
+	return FieldTags{
+		Required: t.required, Free: t.free, Ref: t.ref, Enum: t.enum, Format: t.format,
+		HasMin: t.hasMin, Min: t.min, HasMax: t.hasMax, Max: t.max, EmptyIsUnset: t.emptyIsUnset,
+	}
 }
 
 func (d *decoder) checkString(n *yaml.Node, path string, t fieldTags) {
@@ -432,6 +446,10 @@ type fieldTags struct {
 	format   string
 	hasMin   bool
 	min      int
+	hasMax   bool
+	max      int
+	// emptyIsUnset: an empty mapping leaves a pointer field nil.
+	emptyIsUnset bool
 }
 
 type fieldInfo struct {
@@ -501,6 +519,11 @@ func parseTags(s string) fieldTags {
 		case "min":
 			t.min, _ = strconv.Atoi(v)
 			t.hasMin = true
+		case "max":
+			t.max, _ = strconv.Atoi(v)
+			t.hasMax = true
+		case "emptyIsUnset":
+			t.emptyIsUnset = true
 		}
 	}
 	return t

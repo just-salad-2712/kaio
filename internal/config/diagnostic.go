@@ -27,6 +27,7 @@ const (
 	EUnsupported        Code = "E_UNSUPPORTED"
 	EFileNotFound       Code = "E_FILE_NOT_FOUND"
 	EPathExternal       Code = "E_PATH_EXTERNAL"
+	EMetricsSource      Code = "E_METRICS_SOURCE"
 
 	// cert-manager issuers (spec 220 §4.3).
 	EIssuerDuplicate       Code = "E_ISSUER_DUPLICATE"
@@ -59,7 +60,7 @@ func (c Code) Severity() Severity {
 var AllCodes = []Code{
 	EYAML, ESchemaType, ESchemaEnum, ESchemaRequired, EUnknownField, EUnknownAddon,
 	ENamespaceConflict, EVersionUnsupported, EK8sIncompatible, EValuesConflict,
-	ESecretInConfig, EUnsupported, EFileNotFound, EPathExternal,
+	ESecretInConfig, EUnsupported, EFileNotFound, EPathExternal, EMetricsSource,
 	EIssuerDuplicate, EIssuerType, EIssuerDefaultUnknown, EIssuerACMEEmail,
 	EIssuerACMEStagingProd, EIssuerURL, WIssuerACMEAirgap,
 }

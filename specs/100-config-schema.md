@@ -180,7 +180,7 @@ first-fail). `-o json` emits them as an array with a stable schema.
 Initial codes: `E_YAML`, `E_SCHEMA_TYPE`, `E_SCHEMA_ENUM`, `E_SCHEMA_REQUIRED`,
 `E_UNKNOWN_FIELD`, `E_UNKNOWN_ADDON`, `E_NAMESPACE_CONFLICT`,
 `E_VERSION_UNSUPPORTED`, `E_K8S_INCOMPATIBLE`, `E_VALUES_CONFLICT`,
-`E_SECRET_IN_CONFIG`, `E_UNSUPPORTED`, `E_FILE_NOT_FOUND`, `E_PATH_EXTERNAL`
+`E_SECRET_IN_CONFIG`, `E_UNSUPPORTED`, `E_FILE_NOT_FOUND`, `E_PATH_EXTERNAL`, `E_METRICS_SOURCE`
 (a referenced path escapes the config directory, §5).
 Spec 220 adds `E_ISSUER_*` codes. Codes starting with `W_` are **warnings**
 (`severity: warning` in `-o json`): they are reported but never fail validation.
@@ -222,7 +222,7 @@ Spec 220 adds `E_ISSUER_*` codes. Codes starting with `W_` are **warnings**
 - [x] AC12: CI fails when `schemas/v1alpha1/platform.json` differs from the schema generated from `api/v1alpha1`.
 - [x] AC13: Given `valuesFiles: ["../../etc/passwd"]`, when validating without `--allow-external-paths`, then it exits 1 and the file is not read.
 - [x] AC14: `kaio validate -o json` output validates against a published error schema.
-- [ ] AC15: `metrics.source: external` requires exactly one of `url` (HTTPS) or `serviceRef`; `metrics.source: kaio` requires the `monitoring` addon enabled; violations yield `E_METRICS_SOURCE` (added by #28, spec 200 §4.9).
+- [x] AC15: `metrics.source: external` requires exactly one of `url` (HTTPS) or `serviceRef`; `metrics.source: kaio` requires the `monitoring` addon enabled; violations yield `E_METRICS_SOURCE` (added by #28, spec 200 §4.9).
 
 ## 7. Alternatives considered
 - **Plain Helmfile-like YAML without `apiVersion/kind`:** simpler, but no

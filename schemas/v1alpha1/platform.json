@@ -456,6 +456,58 @@
       },
       "type": "object"
     },
+    "MetricsSpec": {
+      "additionalProperties": false,
+      "description": "MetricsSpec selects the Prometheus-compatible endpoint used by doctor. With source kaio, KAIO's monitoring addon is used; with source external, exactly one of URL or ServiceRef must be set.",
+      "properties": {
+        "bearerTokenSecretRef": {
+          "anyOf": [
+            {
+              "maxProperties": 0,
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/SecretKeyRef"
+            }
+          ],
+          "description": "BearerTokenSecretRef names a Secret holding a bearer token (reference only)."
+        },
+        "serviceRef": {
+          "anyOf": [
+            {
+              "maxProperties": 0,
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/ServiceRef"
+            }
+          ],
+          "description": "ServiceRef points at an in-cluster Prometheus Service."
+        },
+        "source": {
+          "enum": [
+            "kaio",
+            "external"
+          ],
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "an https:// URL without credentials",
+              "maxLength": 2048,
+              "pattern": "^https://[^\\s/@]+(/\\S*)?$"
+            }
+          ],
+          "description": "URL of an external Prometheus/Thanos/Mimir query endpoint (https).",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "MonitoringAddon": {
       "additionalProperties": false,
       "description": "MonitoringAddon configures kube-prometheus-stack.",
@@ -596,6 +648,9 @@
         },
         "knowledge": {
           "$ref": "#/$defs/KnowledgeSpec"
+        },
+        "metrics": {
+          "$ref": "#/$defs/MetricsSpec"
         },
         "profile": {
           "enum": [
@@ -823,6 +878,35 @@
           "type": "string"
         }
       },
+      "type": "object"
+    },
+    "ServiceRef": {
+      "additionalProperties": false,
+      "description": "ServiceRef references an in-cluster Service port.",
+      "properties": {
+        "name": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "type": "string"
+        },
+        "namespace": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "type": "string"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "namespace",
+        "name",
+        "port"
+      ],
       "type": "object"
     },
     "SolverSelector": {
