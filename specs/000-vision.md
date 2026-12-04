@@ -117,5 +117,5 @@ Organization-specific identifiers never enter this public repository
 - ~~Q1: Primary differentiator~~ → resolved: §2 (A core, C principle, B on top).
 - ~~Q2: MVP addon set~~ → resolved: cert-manager, kube-prometheus-stack, KEDA, Kyverno (spec 001).
 - ~~Q3~~ → `direct` only in MVP; `gitops` in v0.2.
-- Q4: Config format: CRD-style `apiVersion/kind` from day one + JSON Schema? → spec 010.
+- Q4: Config format: CRD-style `apiVersion/kind` from day one + JSON Schema? → spec 100.
 - Q5: Project model (pure OSS / open-core / OSS + services) and governance → ADR-0007 (later).

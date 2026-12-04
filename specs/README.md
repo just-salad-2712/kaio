@@ -7,9 +7,9 @@ Every non-trivial KAIO feature is specified here **before** it is built.
 | 000 | [Vision & scope](000-vision.md) | accepted |
 | 001 | [MVP scope & acceptance criteria](001-mvp-scope.md) | accepted |
 | 002 | [Personas & use cases](002-personas-and-use-cases.md) | accepted |
-| 010 | `kaio.yaml` config schema | planned |
-| 020 | Addon interface & plugin model | planned |
-| 030 | MCP server (read-only) | planned |
+| 100 | [`kaio.yaml` config schema (v1alpha1)](100-config-schema.md) | accepted |
+| 200 | Addon interface, DAG & wiring | planned |
+| 300 | MCP server (read-only) | planned |
 
 ## Rules
 - Copy [`_template.md`](_template.md) → `NNN-short-title.md`.
