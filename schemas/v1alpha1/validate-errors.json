@@ -27,6 +27,8 @@
           "E_FILE_NOT_FOUND",
           "E_PATH_EXTERNAL",
           "E_METRICS_SOURCE",
+          "E_DEPENDENCY_MISSING",
+          "E_INTERNAL",
           "E_ISSUER_DUPLICATE",
           "E_ISSUER_TYPE",
           "E_ISSUER_DEFAULT_UNKNOWN",

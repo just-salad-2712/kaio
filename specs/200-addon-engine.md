@@ -67,6 +67,11 @@ type Addon interface {
 - Topological sort; ties broken by addon name → same order every run.
 - MVP graph: `cert-manager` → (`keda`, `kyverno`) soft; `monitoring` has no deps.
   All wiring runs in a final phase, so `ServiceMonitor` ordering needs no edges.
+  **MVP apply order** (all enabled): `cert-manager`, `keda`, `kyverno`,
+  `monitoring`; a subset keeps this relative order.
+- `Dependencies(nil)` returns every dependency an addon can ever declare;
+  registration validates that superset. For a config, the result is a subset
+  with the same kind per name; anything else is `E_INTERNAL` (a KAIO bug).
 
 ### 4.3 Lifecycle phases (`kaio plan` / `kaio apply`)
 1. **Load** — parse + validate config (spec 100 layers 1–3).
@@ -205,9 +210,9 @@ query Prometheus with PromQL, read-only:
 - **Air-gap:** with mirrors set, no network access outside the mirrors is attempted.
 
 ## 6. Acceptance Criteria
-- [ ] AC1: Registering built-in addons with a cycle or an unknown dependency fails at startup with the cycle path (unit test).
-- [ ] AC2: For any config, the computed apply order is identical across 100 runs and equals the documented MVP order.
-- [ ] AC3: A `Hard` dependency that is disabled yields `E_DEPENDENCY_MISSING` in `validate`.
+- [x] AC1: Registering built-in addons with a cycle or an unknown dependency fails at startup with the cycle path (unit test).
+- [x] AC2: For any config, the computed apply order is identical across 100 runs and equals the documented MVP order.
+- [x] AC3: A `Hard` dependency that is disabled yields `E_DEPENDENCY_MISSING` in `validate`.
 - [ ] AC4: `Render` and `Wiring` of every built-in addon are pure: golden-file tests pass with no cluster and no network.
 - [ ] AC5: `ReadClient` returns an error for any `Secret` get/list/watch and exposes no write methods (compile-time + unit test).
 - [ ] AC6: On kind, applying the same config twice results in an empty second plan and zero write API calls (audit + API server audit log check).
