@@ -115,6 +115,46 @@ spec:
 - `kyverno` (optional) → audit policy flagging PVCs on classes without encryption.
 - gitops mode: driver, classes, and autoresizer render like other addons (spec 210).
 
+### 4.5 Rightsizing & cost recommendations (read-only)
+*Added 2026-12-04 under explicit maintainer override of the ADR-0010 scope freeze.*
+
+Kubernetes and EBS cannot shrink volumes in place, so beta only **recommends**;
+moving data to a smaller volume is a separate, approval-gated workflow (v0.2
+backlog, `docs/roadmap/backlog-v0.2.md`).
+
+```yaml
+spec:
+  addons:
+    storage:
+      rightsizing:
+        enabled: true
+        window: 14d               # observation window (Prometheus)
+        lowUsage: 30%             # flag PVCs whose max usage stays below this
+        headroom: 50%             # recommended size = max used × (1 + headroom), rounded up
+        minSavings: 5             # only report if estimated monthly savings ≥ this
+        pricing:                  # user-supplied; no network lookups (air-gap safe)
+          currency: USD
+          perGiBMonth: { gp3: 0.08, gp2: 0.10 }
+          gp3IOPSPerMonth: 0.005          # per provisioned IOPS above baseline
+          gp3ThroughputMiBpsPerMonth: 0.04 # per MiB/s above baseline
+```
+Defaults ship **without prices** (prices change and vary by region); without
+`pricing`, findings show sizes only, no amounts.
+
+| Rule | Detects | Recommendation |
+|---|---|---|
+| `pvc-oversized` | Max usage < `lowUsage` over `window` (needs ≥ 80% metric coverage of the window) | target size, estimated savings, link to migration runbook |
+| `ebs-gp2-to-gp3` | `aws-ebs` volumes on gp2 | switch class to gp3 (online modification, no data move), savings |
+| `ebs-gp3-overprovisioned` | Provisioned IOPS/throughput above gp3 baseline while p99 usage stays below baseline over `window` | lower IOPS/throughput (online), savings |
+| `pv-released-orphan` | (existing) now also shows its monthly cost when pricing is set | reclaim after verifying data |
+
+- Recommendations never fire for PVCs younger than `window`, for PVCs with
+  `kaio.io/rightsizing: ignore`, or when metrics are incomplete (no guessing).
+- Web UI: "Savings" view (sum, per namespace, per class); MCP: findings via
+  `kaio_doctor` with `area: cost`.
+- Knowledge pack: migration runbooks for stateless volumes, PostgreSQL, MySQL
+  (dump/restore or replica-based), and "change EBS type/IOPS online".
+
 ## 5. Security considerations
 - **Least privilege:** autoresizer gets only `get/list/watch/patch` on PVCs and
   read on StorageClasses; KAIO reader role gains read on PV/PVC/StorageClass/
@@ -144,6 +184,10 @@ spec:
 - [ ] AC9: The autoresizer ServiceAccount cannot patch anything but PVCs and cannot read Secrets (RBAC test).
 - [ ] AC10: No KAIO code path deletes PV/PVC objects (static analysis test on the applier client usage + e2e audit log).
 - [ ] AC11 (Tier 1, nightly): on EKS, an encrypted gp3 PVC is provisioned via IRSA and autoscaled once.
+- [ ] AC12: With metrics showing max usage 10% over 14 days on a 100Gi PVC and `headroom: 50%`, `pvc-oversized` recommends 15Gi (rounded per provider minimum) and, with pricing set, the correct monthly savings (table-driven).
+- [ ] AC13: Incomplete metrics (< 80% coverage), PVCs younger than `window`, or `kaio.io/rightsizing: ignore` produce no rightsizing finding.
+- [ ] AC14: Without `pricing`, findings contain sizes and no currency amounts; no network request is made to any pricing source.
+- [ ] AC15: `ebs-gp2-to-gp3` and `ebs-gp3-overprovisioned` fire on fixtures and recommend only online-modifiable changes.
 
 ## 7. Alternatives considered
 - **Autoscaling inside kaio-server:** violates the read-only server (ADR-0007).
