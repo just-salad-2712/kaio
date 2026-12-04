@@ -15,12 +15,17 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 | M3 | Engine core | addon interface, registry + DAG, `ReadClient` (Secret-refusing), compat matrix loader + digest verification, installation record, Lease lock, audit sink | 200-AC1…AC5, AC9, AC10, AC14 | ⏳ |
 | M4 | Walking skeleton | Helm SDK executor, `plan` (client + server diff), `apply`, `status`, `uninstall` with **cert-manager**; kind e2e job in CI | 001-AC1(partial), AC2, AC6; 200-AC6, AC8, AC12, AC13, AC15, AC16 | ⏳ |
 | M5 | Remaining addons | monitoring, KEDA, Kyverno (+ upstream policies) and wiring; profiles; `mirror list` | 001-AC1, AC3–AC5; 200-AC7, AC11 | ⏳ |
+| M5b | GitOps render | `delivery.mode: gitops`, `kaio render --format argocd\|manifests`, `--verify-artifacts`, secret scan on output, `E_GITOPS_MODE` (spec 210, ADR-0009) | 210-AC1…AC8, AC10; 100-AC9 (amended) | ⏳ |
 | M6 | Doctor | finding model, ≥20 rules, `--security`, SARIF, `--fail-on`; eval scenarios E1–E5 | 001-AC7…AC9 | ⏳ |
 | M7 | Knowledge + MCP | embedded knowledge pack, BM25, local runbooks; MCP stdio tools, envelope, sanitization, audit; E6/E7 | 001-AC11…AC16; 300-AC1…AC10 | ⏳ |
 | M8 | kaio-server | server chart, hardening, leader-elected scans, REST API, MCP HTTP, OIDC/TokenReview auth, headers, rate limits | 500-AC1…AC5, AC8…AC13 | ⏳ |
 | M9 | Web UI | templates + htmx pages, CSP, browser tests (XSS/CSP), accessibility | 500-AC6, AC7, AC14 | ⏳ |
-| M10 | Release | goreleaser, cosign keyless, SBOM, SLSA provenance, quickstart doc tested in CI, threat-model checklist | 001-AC17, AC18; 400-AC1…AC3 | ⏳ |
+| M10 | Release | goreleaser, cosign keyless, SBOM, SLSA provenance, signed OCI chart `kaio-server` (spec 210 §4.6), quickstart doc tested in CI, threat-model checklist | 001-AC17, AC18; 210-AC9; 400-AC1…AC3 | ⏳ |
 | — | Beta tag | maintainer tags `v0.1.0-beta.1` on `release-0.1` (agents never tag) | ADR-0007 exit criteria | ⏳ |
+
+## Spec changes after M1 (implementers: re-read before starting)
+- 2026-12-04 — ADR-0009 / spec 210: `delivery.mode: gitops` is **valid** in v1alpha1;
+  spec 100 AC9 amended (no longer `E_UNSUPPORTED`). Affects M2 config types/validation.
 
 ## Environment notes for contributors / agents
 - Go ≥ 1.26 (Go 1.24/1.25 are out of upstream support); the toolchain is
