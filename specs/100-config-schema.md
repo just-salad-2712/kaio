@@ -52,7 +52,7 @@ spec:
 
   cluster:
     context: demo-cluster       # kubeconfig context; default: current context
-    kubernetesVersion: "1.34"   # optional; enables offline compat checks in `validate`
+    kubernetesVersion: "1.36"   # optional; enables offline compat checks in `validate`
 
   registry:                     # air-gap / mirror (optional)
     imageMirror: registry.example.com/kaio      # prefix for every image
@@ -91,7 +91,7 @@ Every entry under `spec.addons.<name>` accepts:
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `enabled` | bool | `false` | Only enabled addons are planned |
-| `version` | string | compat-matrix default | Must exist in the compat matrix |
+| `version` | string | compat-matrix default | **Chart** version; must exist in the compat matrix |
 | `namespace` | string | per addon (`cert-manager`, `monitoring`, `keda`, `kyverno`) | DNS-1123; no two addons may share one |
 | `values` | object | `{}` | Helm values **escape hatch** (see §4.4) |
 | `valuesFiles` | []string | `[]` | Local YAML files, merged in order before `values` |
@@ -107,6 +107,20 @@ Addon-specific typed fields (v1alpha1):
 
 Unknown addon names are errors. New typed fields are added by the addon's
 own spec (2xx) and extend this schema.
+
+Helm keys controlled by typed fields (the §4.4 conflict rule applies to them):
+
+| Typed field | Helm key (chart) |
+|---|---|
+| `monitoring.retention` | `prometheus.prometheusSpec.retention` (kube-prometheus-stack) |
+| `monitoring.storage.size` | `prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage` |
+| `monitoring.storage.storageClassName` | `prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName` |
+| `kyverno.podSecurity.level` | `policies.podSecurityStandard` (kyverno-policies) — not set when `none` |
+| `kyverno.podSecurity.mode` | `policies.validationFailureAction` (kyverno-policies) — not set when level is `none` |
+
+The `kyverno` addon installs two upstream charts; its `values` go to the
+`kyverno` chart except the reserved top-level key `policies`, whose contents
+go to the `kyverno-policies` chart.
 
 ### 4.3 Defaulting and precedence
 Effective config is computed in this order (later wins):

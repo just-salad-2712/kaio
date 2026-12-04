@@ -92,7 +92,11 @@ func checkPaths(doc *document, opts Options) Diagnostics {
 				pathErr(path, err, true)
 				continue
 			}
-			ds = append(ds, checkValuesFile(real, f)...)
+			vf, vds := checkValuesFile(real, f)
+			ds = append(ds, vds...)
+			if vf != nil {
+				doc.valuesFiles[a.name] = append(doc.valuesFiles[a.name], *vf)
+			}
 		}
 	}
 	if k := doc.platform.Spec.Knowledge; k != nil {
@@ -105,33 +109,43 @@ func checkPaths(doc *document, opts Options) Diagnostics {
 	return ds
 }
 
+// valuesFile is a parsed Helm values file referenced from kaio.yaml.
+type valuesFile struct {
+	display string // as written in kaio.yaml
+	root    *yaml.Node
+	values  map[string]any
+}
+
 // checkValuesFile parses a Helm values file and scans it for secrets.
 // Diagnostics carry the values file name (as written in kaio.yaml).
-func checkValuesFile(real, display string) Diagnostics {
+func checkValuesFile(real, display string) (*valuesFile, Diagnostics) {
+	withFile := func(ds Diagnostics) Diagnostics {
+		for i := range ds {
+			ds[i].File = display
+		}
+		return ds
+	}
 	data, err := readBounded(real)
 	if err != nil {
-		return Diagnostics{{Code: EFileNotFound, File: display, Message: err.Error()}}
+		return nil, Diagnostics{{Code: EFileNotFound, File: display, Message: err.Error()}}
 	}
 	root, diags := parseSingleDocument(data)
 	if root == nil {
-		for i := range diags {
-			diags[i].File = display
-		}
-		return diags
+		return nil, withFile(diags)
 	}
 	d := &decoder{positions: map[string]pos{}}
 	if d.checkFreeTree(root, ""); len(d.diags) > 0 {
-		for i := range d.diags {
-			d.diags[i].File = display
-		}
-		return d.diags
+		return nil, withFile(d.diags)
 	}
 	if root.Kind != yaml.MappingNode {
-		return Diagnostics{{Code: ESchemaType, File: display, Line: root.Line, Column: root.Column, Message: "values file must contain a mapping"}}
+		return nil, Diagnostics{{Code: ESchemaType, File: display, Line: root.Line, Column: root.Column, Message: "values file must contain a mapping"}}
 	}
-	ds := scanSecrets(root, "", nil)
-	for i := range ds {
-		ds[i].File = display
+	if ds := scanSecrets(root, "", nil); len(ds) > 0 {
+		return nil, withFile(ds)
 	}
-	return ds
+	vals := map[string]any{}
+	if err := root.Decode(&vals); err != nil {
+		return nil, Diagnostics{{Code: EYAML, File: display, Message: "cannot decode values file"}}
+	}
+	return &valuesFile{display: display, root: root, values: vals}, nil
 }

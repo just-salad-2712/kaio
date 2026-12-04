@@ -67,7 +67,7 @@ func TestSpecExampleDecodes(t *testing.T) {
 	a := p.Spec.Addons
 	if !a.CertManager.IsEnabled() || a.Monitoring.Retention != "15d" || a.Monitoring.Storage.Size != "50Gi" ||
 		a.Kyverno.PodSecurity.Mode != "Audit" || p.Spec.Registry.PullSecretRef.Name != "registry-pull" ||
-		len(p.Spec.Knowledge.Dirs) != 1 || p.Spec.Cluster.KubernetesVersion != "1.34" {
+		len(p.Spec.Knowledge.Dirs) != 1 || p.Spec.Cluster.KubernetesVersion != "1.36" {
 		t.Errorf("fields not decoded: %+v", p.Spec)
 	}
 }

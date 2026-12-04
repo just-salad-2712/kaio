@@ -1,0 +1,54 @@
+# KAIO compatibility matrix (spec 200 §4.6). Embedded into the binary.
+#
+# - `version` is the chart version users write in kaio.yaml
+#   (spec.addons.<name>.version); `appVersion` is informational.
+# - Chart digests are sha256 of the chart .tgz as published in the upstream
+#   Helm repository index. Image digests are added with the engine (M3).
+# - `kubernetes` is the tested range (spec 001 §4.8: three newest minors).
+schemaVersion: 1
+kubernetes: {min: "1.35", max: "1.37"}
+addons:
+  cert-manager:
+    default: v1.21.3
+    versions:
+      - version: v1.21.3
+        appVersion: v1.21.3
+        charts:
+          - name: cert-manager
+            repo: https://charts.jetstack.io
+            version: v1.21.3
+            digest: sha256:9ec67938b2981d8b333af61b3fcf53e26b4f6f5deb7ccda3de4ea116bb373a17
+  keda:
+    default: 2.21.1
+    versions:
+      - version: 2.21.1
+        appVersion: 2.21.1
+        charts:
+          - name: keda
+            repo: https://kedacore.github.io/charts
+            version: 2.21.1
+            digest: sha256:76b45621e48e18c9872cdc0c46295e4cbac1236fd379d06bca38ef91d8fb883e
+  kyverno:
+    default: 3.10.0
+    versions:
+      - version: 3.10.0
+        appVersion: v1.20.0
+        charts:
+          - name: kyverno
+            repo: https://kyverno.github.io/kyverno
+            version: 3.10.0
+            digest: sha256:55961392dc0821eb367323f0e9585c061dd4407ef7ada921bd56ea1642c2a301
+          - name: kyverno-policies
+            repo: https://kyverno.github.io/kyverno
+            version: 3.10.0
+            digest: sha256:d7cdc02db6b98670cfdebd87347b86128ba7d2cae4e4f1dcfb356784c2072237
+  monitoring:
+    default: 94.4.2
+    versions:
+      - version: 94.4.2
+        appVersion: v0.95.2
+        charts:
+          - name: kube-prometheus-stack
+            repo: https://prometheus-community.github.io/helm-charts
+            version: 94.4.2
+            digest: sha256:c45ed0888fa9bd0128ad28074ee377e644af832bd4e0f819e35fe656a6b412d0

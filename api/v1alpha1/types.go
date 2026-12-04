@@ -58,7 +58,7 @@ type PlatformSpec struct {
 type ClusterSpec struct {
 	// Context is the kubeconfig context; default is the current context.
 	Context string `json:"context,omitempty"`
-	// KubernetesVersion ("1.34") enables offline compat checks in validate.
+	// KubernetesVersion ("1.36") enables offline compat checks in validate.
 	KubernetesVersion string `json:"kubernetesVersion,omitempty" kaio:"format=k8sMinor"`
 }
 
