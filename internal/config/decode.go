@@ -334,8 +334,39 @@ var formats = map[string]struct {
 	"url":              {regexp.MustCompile(`^https://[^\s/@]+(/\S*)?$`), 2048, "an https:// URL without credentials"},
 }
 
+// FormatPattern returns the regular expression (RE2 and ECMA-262
+// compatible), maximum length and description of a `kaio:"format=..."` tag.
+func FormatPattern(name string) (pattern string, maxLen int, desc string, ok bool) {
+	f, ok := formats[name]
+	if !ok {
+		return "", 0, "", false
+	}
+	return f.re.String(), f.max, f.desc, true
+}
+
+// FieldTags describes the `kaio` struct tag of a field.
+type FieldTags struct {
+	Required bool
+	Free     bool
+	Ref      bool
+	Enum     []string
+	Format   string
+	HasMin   bool
+	Min      int
+}
+
+// ParseFieldTags parses a `kaio` struct tag.
+func ParseFieldTags(tag string) FieldTags {
+	t := parseTags(tag)
+	return FieldTags{Required: t.required, Free: t.free, Ref: t.ref, Enum: t.enum, Format: t.format, HasMin: t.hasMin, Min: t.min}
+}
+
 func (d *decoder) checkString(n *yaml.Node, path string, t fieldTags) {
 	s := n.Value
+	if t.required && s == "" {
+		d.errorf(ESchemaRequired, n, path, "", "must not be empty")
+		return
+	}
 	if len(t.enum) > 0 && !containsString(t.enum, s) {
 		d.errorf(ESchemaEnum, n, path, "allowed: "+strings.Join(t.enum, ", "), "unsupported value")
 		return

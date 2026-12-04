@@ -7,7 +7,7 @@ Every non-trivial KAIO feature is specified here **before** it is built.
 | 000 | [Vision & scope](000-vision.md) | accepted |
 | 001 | [MVP scope & acceptance criteria](001-mvp-scope.md) | accepted |
 | 002 | [Personas & use cases](002-personas-and-use-cases.md) | accepted |
-| 100 | [`kaio.yaml` config schema (v1alpha1)](100-config-schema.md) | accepted |
+| 100 | [`kaio.yaml` config schema (v1alpha1)](100-config-schema.md) | implemented |
 | 200 | [Addon interface, DAG, wiring & lifecycle engine](200-addon-engine.md) | accepted |
 | 210 | [GitOps render & OCI chart for kaio-server](210-gitops-render.md) | accepted |
 | 220 | [cert-manager managed ClusterIssuers](220-cert-manager-issuers.md) | accepted |

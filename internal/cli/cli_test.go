@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/just-salad-2712/kaio/internal/buildinfo"
+	"github.com/just-salad-2712/kaio/internal/config"
 )
 
 func run(args ...string) (code int, stdout, stderr string) {
@@ -109,5 +113,109 @@ func TestValidateCommand(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// 100-AC11.
+func TestInitCommand(t *testing.T) {
+	t.Parallel()
+	for _, profile := range []string{"dev", "production"} {
+		t.Run(profile, func(t *testing.T) {
+			t.Parallel()
+			f := filepath.Join(t.TempDir(), "kaio.yaml")
+			if code, _, stderr := run("init", "--profile", profile, "-f", f); code != ExitOK {
+				t.Fatalf("init exit %d: %s", code, stderr)
+			}
+			b, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(string(b), "# yaml-language-server: $schema=https://") {
+				t.Errorf("missing $schema header")
+			}
+			if code, stdout, _ := run("validate", "-f", f); code != ExitOK {
+				t.Fatalf("generated file is invalid:\n%s", stdout)
+			}
+			if code, stdout, _ := run("validate", "-f", f, "--effective"); code != ExitOK || !strings.Contains(stdout, "profile: "+profile) {
+				t.Fatalf("effective: %d\n%s", code, stdout)
+			}
+			// Refuses to overwrite without --force.
+			if code, _, stderr := run("init", "-f", f); code != ExitError || !strings.Contains(stderr, "--force") {
+				t.Errorf("overwrite: exit %d, stderr %q", code, stderr)
+			}
+			if code, _, _ := run("init", "-f", f, "--force"); code != ExitOK {
+				t.Errorf("--force failed")
+			}
+		})
+	}
+	if code, stdout, _ := run("init", "-f", "-", "--name", "demo-cluster"); code != ExitOK || !strings.Contains(stdout, "name: demo-cluster") {
+		t.Errorf("stdout init failed: %d", code)
+	}
+	for _, args := range [][]string{{"init", "--profile", "staging", "-f", "-"}, {"init", "--name", "Bad_Name", "-f", "-"}} {
+		if code, _, _ := run(args...); code != ExitUsage {
+			t.Errorf("%v: exit %d, want %d", args, code, ExitUsage)
+		}
+	}
+}
+
+// 100-AC14: -o json output validates against the published error schema,
+// and the schema's code enum matches the implementation.
+func TestValidateJSONMatchesErrorSchema(t *testing.T) {
+	t.Parallel()
+	schemaPath, err := filepath.Abs("../../schemas/v1alpha1/validate-errors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := jsonschema.NewCompiler().Compile(schemaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	cases := map[string]string{
+		"valid.yaml":   "apiVersion: kaio.io/v1alpha1\nkind: Platform\nmetadata: {name: x}\nspec: {}\n",
+		"invalid.yaml": "apiVersion: kaio.io/v1alpha1\nkind: Platform\nmetadata: {name: x}\nspec:\n  profile: prod\n  addons:\n    istio: {}\n    keda: {version: '0', values: {password: hunter2}, valuesFiles: [../x.yaml]}\n",
+		"broken.yaml":  "a: [\n",
+	}
+	for name, content := range cases {
+		f := filepath.Join(dir, name)
+		if err := os.WriteFile(f, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, stdout, _ := run("validate", "-f", f, "-o", "json")
+		v, err := jsonschema.UnmarshalJSON(strings.NewReader(stdout))
+		if err != nil {
+			t.Fatalf("%s: not JSON: %v\n%s", name, err, stdout)
+		}
+		if err := s.Validate(v); err != nil {
+			t.Errorf("%s: output does not match schema: %v\n%s", name, err, stdout)
+		}
+	}
+	_, stdout, _ := run("validate", "-f", filepath.Join(dir, "nope.yaml"), "-o", "json")
+	if v, err := jsonschema.UnmarshalJSON(strings.NewReader(stdout)); err != nil || s.Validate(v) != nil {
+		t.Errorf("missing-file output does not match schema:\n%s", stdout)
+	}
+
+	raw, err := os.ReadFile(schemaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Items struct {
+			Properties struct {
+				Code struct {
+					Enum []string `json:"enum"`
+				} `json:"code"`
+			} `json:"properties"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var codes []string
+	for _, c := range config.AllCodes {
+		codes = append(codes, string(c))
+	}
+	if strings.Join(doc.Items.Properties.Code.Enum, ",") != strings.Join(codes, ",") {
+		t.Errorf("schema codes %v != implementation %v", doc.Items.Properties.Code.Enum, codes)
 	}
 }
