@@ -101,6 +101,8 @@ Resources: `kaio://config`, `kaio://catalog`, `kaio://findings/{id}`.
 - Embedded, versioned knowledge pack: one doc per doctor rule + one runbook per addon.
 - Local runbooks: Markdown files under `--knowledge-dir`, indexed locally, never uploaded.
 - BM25 index (`bleve`); results include source path and version.
+- Knowledge content is **original** KAIO writing (Apache-2.0) that links to upstream
+  docs; upstream documentation is never copied into the pack (copyright).
 
 ### 4.7 Eval harness
 Scenarios on kind under `test/eval/`; each breaks the platform, then asserts

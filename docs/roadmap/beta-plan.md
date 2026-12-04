@@ -9,18 +9,19 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 
 | # | Milestone | Scope (PR-sized steps) | ACs | Status |
 |---|---|---|---|---|
-| M0 | Specs | 000, 001, 002, 100, 200, 300, 400, 500; ADR-0001…0008 | — | ✅ done |
+| M0 | Specs | 000, 001, 002, 100, 200, 210, 220, 230, 300, 400, 500; ADR-0001…0011 | — | ✅ done |
 | M1 | Go foundation | `go.mod`, layout (`cmd/kaio`, `pkg/`, `internal/`, `api/v1alpha1`), cobra root + `version`, Makefile (`lint test build`), golangci-lint config, CI `go` job (build, vet, test -race, govulncheck), gomod Dependabot, CodeQL for Go | — | ✅ done |
 | M2 | Config | `api/v1alpha1` types, strict YAML decoding with line/col, defaulting, secret detection, path confinement, `validate`, `init`, JSON Schema generation + drift check | 100-AC1…AC14 | ✅ done |
 | M2b | Issuer config | spec 220 types (`cert-manager.issuers`, `defaultIssuer`), §4.3 validation codes, warning severity | 220-AC1 (validation), AC2, AC3 | ✅ done |
-| M3 | Engine core | ADR-0012 (Helm v4, k8s libs v0.37 lockstep); addon interface, registry + DAG, `ReadClient` (Secret-refusing), compat matrix loader + digest verification, installation record, Lease lock, audit sink | 200-AC1…AC5, AC9, AC10, AC14 | ⏳ |
+| M3 | Engine core | ADR-0012 (Helm v4, k8s libs v0.37 lockstep); addon interface, registry + DAG, `ReadClient` (Secret-refusing), compat matrix loader + digest verification + `license` allowlist (ADR-0011), installation record, Lease lock, audit sink | 200-AC1…AC5, AC9, AC10, AC14 | ⏳ |
 | M4 | Walking skeleton | Helm SDK executor, `plan` (client + server diff), `apply`, `status`, `uninstall` with **cert-manager** + managed ClusterIssuers; kind e2e job in CI | 001-AC1(partial), AC2, AC6; 200-AC6, AC8, AC12, AC13, AC15, AC16; 220-AC1 (render), AC4, AC5, AC8 | ⏳ |
 | M5 | Remaining addons | monitoring, KEDA, Kyverno (+ upstream policies) and wiring; profiles; `mirror list` | 001-AC1, AC3–AC5; 200-AC7, AC11 | ⏳ |
+| M5c | Storage | `storage` addon: aws-ebs (IRSA, encryption) / local-path / none, managed StorageClasses, pvc-autoresizer autoscale, rightsizing config (spec 230) | 230-AC1…AC5, AC7…AC9, AC11 | ⏳ |
 | M5b | GitOps render | `delivery.mode: gitops`, `kaio render --format argocd\|manifests`, `--verify-artifacts`, secret scan on output, `E_GITOPS_MODE` (spec 210, ADR-0009); issuers in last sync-wave | 210-AC1…AC8, AC10; 100-AC9 (amended); 220-AC9 | ⏳ |
-| M6 | Doctor | finding model, ≥20 rules (incl. spec 220 `cert-manager.*`), `--security`, SARIF, `--fail-on`; eval scenarios E1–E5 | 001-AC7…AC9; 220-AC6, AC7 | ⏳ |
+| M6 | Doctor | finding model, ≥20 rules (incl. spec 220 `cert-manager.*` + renewal + control-plane cert expiry, spec 230 `storage.*` + rightsizing/cost), `--security`, SARIF, `--fail-on`; eval scenarios E1–E5, E8–E11 | 001-AC7…AC9; 220-AC6, AC7, AC10, AC11; 230-AC6, AC10, AC12…AC15 | ⏳ |
 | M7 | Knowledge + MCP | embedded knowledge pack, BM25, local runbooks; MCP stdio tools, envelope, sanitization, audit; E6/E7 | 001-AC11…AC16; 300-AC1…AC10 | ⏳ |
 | M8 | kaio-server | server chart, hardening, leader-elected scans, REST API, MCP HTTP, OIDC/TokenReview auth, headers, rate limits | 500-AC1…AC5, AC8…AC13 | ⏳ |
-| M9 | Web UI | templates + htmx pages, CSP, browser tests (XSS/CSP), accessibility | 500-AC6, AC7, AC14 | ⏳ |
+| M9 | Web UI | templates + htmx pages (incl. Savings view, spec 230 §4.5), CSP, browser tests (XSS/CSP), accessibility | 500-AC6, AC7, AC14 | ⏳ |
 | M10 | Release | goreleaser, cosign keyless, SBOM, SLSA provenance, signed OCI chart `kaio-server` (spec 210 §4.6), quickstart doc tested in CI, threat-model checklist | 001-AC17, AC18; 210-AC9; 400-AC1…AC3 | ⏳ |
 | — | Beta tag | maintainer tags `v0.1.0-beta.1` on `release-0.1` (agents never tag) | ADR-0007 exit criteria | ⏳ |
 
@@ -30,6 +31,14 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 - 2026-12-04 — spec 100: supported Kubernetes is 1.35–1.37 (newest stable 1.37), so the
   §4.1 example uses `kubernetesVersion: "1.36"`; addon `version` is the chart version;
   typed-field → Helm-key table and kyverno `values.policies` routing added (§4.2).
+- 2026-12-04 — #23: spec 220 §4.5 renewal + control-plane cert check; new spec 230 storage
+  (M5c); spec 400 T18; ADR-0010 platform tiers (Tier 1: kubeadm/k3s/RKE2 + EKS) and scope freeze.
+- 2026-12-04 — #25: ADR-0011 — compat-matrix entries need `license` (SPDX) + allowlist test (M3);
+  spec 220 `vault` issuer documented for OpenBao (AC12).
+- 2026-12-04 — spec 230 §4.5 rightsizing/cost recommendations (read-only) added by maintainer
+  override; volume shrink/migration is v0.2 (`backlog-v0.2.md`).
+
+Post-beta items live in [`backlog-v0.2.md`](backlog-v0.2.md).
 
 ## Environment notes for contributors / agents
 - Go ≥ 1.26 (Go 1.24/1.25 are out of upstream support); the toolchain is

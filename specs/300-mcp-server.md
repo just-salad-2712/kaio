@@ -73,7 +73,8 @@ Every tool returns `structuredContent` plus a text rendering of the same data:
 - **Trusted** = produced by KAIO: rule IDs, severities, remediation and docs
   from the embedded knowledge pack, versions from the compat matrix.
 - **Untrusted** = any string read from the cluster (event messages, annotations,
-  status conditions, log lines). It only ever appears under `clusterData`.
+  status conditions). It only ever appears under `clusterData`. KAIO does not read
+  container logs in beta (spec 200 §4.8).
 
 ### 4.3 Sanitization pipeline (all tools, all transports)
 1. Redact: Secret-shaped values (gitleaks rules), bearer tokens, JWTs,

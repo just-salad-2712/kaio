@@ -36,10 +36,17 @@ MCP endpoint — without handing anyone cluster write access or Secrets.
   (spec 100 extended with the `server` block below); installed by the engine
   like an addon, from a signed chart in this repo.
 - Namespace `kaio-system`; Deployment with 2 replicas, PDB `minAvailable: 1`,
-  topology spread across nodes, `ServiceAccount` bound to `kaio-reader` only.
+  topology spread across nodes. `ServiceAccount` bound to `kaio-reader` plus
+  one namespaced Role in `kaio-system` (see §4.2 and ADR-0013): `leases`
+  (get/create/update), `configmaps` (get/list/watch/create/update/delete) for
+  KAIO's own reports and audit buffer, and `get` on the named Secrets in §5.
 - Pod security: non-root, read-only root filesystem, `seccompProfile: RuntimeDefault`,
   drop ALL capabilities, no service-account token for anything but the API server,
-  `NetworkPolicy` allowing ingress on the HTTPS port and egress to the API server only.
+  `NetworkPolicy`: ingress on the HTTPS port (and metrics/probe ports from
+  allowed namespaces); egress only to DNS, the Kubernetes API server, the
+  configured Prometheus Service/URL, and — in `oidc` mode — the IdP issuer
+  host (discovery, JWKS, token endpoint). Egress to the IdP may go through a
+  configured HTTPS proxy.
 - Image: distroless static, signed (cosign), digest-pinned.
 
 ```yaml
@@ -66,9 +73,16 @@ spec:
 ### 4.2 Architecture
 - Stateless HTTP server; **leader election** (Lease) elects one replica to run
   scheduled doctor scans.
-- Scan results are stored as a `ConfigMap`-backed `Report` object (later a CRD)
-  in `kaio-system` via the `Store` Kubernetes backend; all replicas serve reads
-  from it. Reports contain no Secret data (same redaction as spec 300).
+- Scan results are stored via the `Store` Kubernetes backend in `kaio-system`
+  as **chunked** `ConfigMap`s (≤ 512 KiB each, one set per scan, labelled with
+  scan ID; the last 3 scans kept, older ones deleted by the leader). Large
+  clusters therefore never hit the object size limit; a later CRD can replace
+  this without API changes. Reports contain no Secret data (same redaction as spec 300).
+- **Audit view:** the server appends its own audit records (logins, API/MCP
+  calls) to stdout (primary sink, ship to Loki/SIEM) **and** to a bounded ring
+  buffer in `kaio-system` (last 1,000 records, same chunking) that backs the
+  UI "Audit log" page. CLI `apply` records are visible there only when the CLI
+  is configured with the same sink; otherwise the page links to the external sink.
 - The REST API, Web UI handlers, and MCP tools all call the same core package
   (`pkg/`), never each other over HTTP.
 
@@ -147,6 +161,9 @@ records without argument values).
 - [ ] AC12: Rate limits return 429 with `Retry-After` when exceeded.
 - [ ] AC13: Container runs as non-root with read-only root filesystem and no capabilities (pod spec test + Kyverno `restricted` policies pass).
 - [ ] AC14: Web UI pages meet WCAG 2.1 AA color contrast and are keyboard navigable (automated axe check).
+- [ ] AC15: The server identity can write only `leases` and `configmaps` in `kaio-system` (plus `get` on the two named Secrets); any write elsewhere is denied (SubjectAccessReview matrix test).
+- [ ] AC16: With NetworkPolicy enforced (kind + Calico in CI), egress to any destination other than DNS, API server, Prometheus, and the configured IdP fails.
+- [ ] AC17: A scan producing > 2 MiB of findings is stored in multiple chunks ≤ 512 KiB, read back losslessly, and only the last 3 scans remain.
 
 ## 7. Alternatives considered
 - **SPA frontend:** see ADR-0008.

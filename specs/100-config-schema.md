@@ -77,6 +77,12 @@ spec:
         level: baseline         # baseline | restricted | none   (default: baseline)
         mode: Audit             # Audit | Enforce                (default: Audit)
 
+  metrics:                      # Prometheus used by doctor (spec 200 §4.9)
+    source: kaio                # kaio (monitoring addon) | external
+    url: ""                     # external: https://prometheus.example.com
+    serviceRef: {}              # or in-cluster: { namespace: monitoring, name: prometheus-operated, port: 9090 }
+    bearerTokenSecretRef: {}    # optional, reference only
+
   knowledge:
     dirs: ["./runbooks"]        # local runbooks indexed for `knowledge search` / MCP
 
@@ -216,6 +222,7 @@ Spec 220 adds `E_ISSUER_*` codes. Codes starting with `W_` are **warnings**
 - [x] AC12: CI fails when `schemas/v1alpha1/platform.json` differs from the schema generated from `api/v1alpha1`.
 - [x] AC13: Given `valuesFiles: ["../../etc/passwd"]`, when validating without `--allow-external-paths`, then it exits 1 and the file is not read.
 - [x] AC14: `kaio validate -o json` output validates against a published error schema.
+- [ ] AC15: `metrics.source: external` requires exactly one of `url` (HTTPS) or `serviceRef`; `metrics.source: kaio` requires the `monitoring` addon enabled; violations yield `E_METRICS_SOURCE` (added by #28, spec 200 §4.9).
 
 ## 7. Alternatives considered
 - **Plain Helmfile-like YAML without `apiVersion/kind`:** simpler, but no

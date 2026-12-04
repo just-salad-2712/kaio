@@ -115,7 +115,9 @@ cert-manager renews every `Certificate` automatically; KAIO makes renewal safe a
   the Kubernetes API server's serving certificate expiry from the TLS
   handshake KAIO already performs (no extra permissions) and warns < 30 days,
   high < 7 days; links the `kubeadm certs renew` runbook. KAIO does not renew
-  control-plane certificates (requires node access).
+  control-plane certificates (requires node access). The rule is skipped on
+  managed control planes (EKS/AKS/GKE detected from node/provider labels),
+  where the provider rotates these certificates.
 - `monitoring` wiring: `PrometheusRule` for certificates not renewed 7 days
   before expiry (in addition to the expiry alert).
 - AC10: a Certificate whose issuer is broken past `renewBefore` yields

@@ -63,6 +63,8 @@ integrity · A7 users' local runbooks.
 | T16 | Info disclosure | Contributor leaks employer data into public repo | `.kaio-denylist`, gitleaks, push protection, CONTRIBUTING rules | pre-commit + CI |
 | T17 | Elevation | Container escape from compromised server pod | Non-root, RO rootfs, no caps, seccomp, NetworkPolicy, distroless | 500-AC13 |
 | T18 | DoS / cost | PVC autoscaler abused (or buggy) to grow volumes until quota/budget exhaustion | Opt-in per PVC limit, global `maxSize`, autoscale only on listed classes, ResourceQuota guidance, doctor `autoscale-at-limit` | 230-AC3, 230-AC5 |
+| T19 | Tampering / Info disclosure | Over-broad read role (cluster-wide configmaps, logs, `services/proxy` to any Service) leaks credentials or pivots to internal services | Explicit reader inventory, no logs, `services/proxy` limited by `resourceNames`, configmaps only in `kaio-system` | 200-AC17 |
+| T20 | Tampering | Compromised kaio-server alters KAIO's own reports/audit buffer to hide findings | Server writes only in `kaio-system`; primary audit sink is stdout/SIEM (append-only off-cluster); reports re-generated each scan | 500-AC15, 300-AC7 |
 
 ### 4.4 Residual risks (accepted for beta)
 - R1: Read access to non-Secret cluster state (A3) by any `viewer`; mitigated
@@ -83,7 +85,7 @@ integrity · A7 users' local runbooks.
 This spec *is* the security consideration; it introduces no new surface.
 
 ## 6. Acceptance Criteria
-- [ ] AC1: Every threat T1–T18 references at least one acceptance criterion or CI control that exists in the repo (doc lint check).
+- [ ] AC1: Every threat T1–T20 references at least one acceptance criterion or CI control that exists in the repo (doc lint check).
 - [ ] AC2: Each spec that adds a network listener, credential, or trust boundary links to this spec in `related` (doc lint check).
 - [ ] AC3: Before tagging any beta, a checklist run confirms all "Verified by" items pass in CI (release skill step).
 
