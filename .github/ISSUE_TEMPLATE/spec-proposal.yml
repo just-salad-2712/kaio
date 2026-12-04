@@ -1,0 +1,29 @@
+name: 📐 Spec proposal
+description: Propose a new feature. Accepted proposals become a spec in specs/.
+labels: ["spec", "triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What pain point does this solve? Who has it?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: High-level idea. Details go in the spec PR.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety
+      options:
+        - label: I did not include secrets, internal hostnames, or real cluster output in this issue.
+          required: true

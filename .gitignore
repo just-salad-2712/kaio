@@ -1,0 +1,45 @@
+# Build
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# ---- Leak prevention: never commit these ----
+.env
+.env.*
+!.env.example
+*.kubeconfig
+kubeconfig*
+.kube/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+!*.example.tfvars
+**/secrets/
+*-secret.yaml
+*-secrets.yaml
+*.secret.yaml
+values-*.local.yaml
+.vault-token
+kaio.local.yaml
+
+# Local denylist of private identifiers (see CONTRIBUTING.md)
+.kaio-denylist
+
+# Local AI agent settings
+.claude/settings.local.json

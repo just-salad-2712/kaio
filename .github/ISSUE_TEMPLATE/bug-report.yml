@@ -1,0 +1,39 @@
+name: 🐛 Bug report
+description: Something doesn't work as specified.
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **Redact before posting.** Replace hostnames, cluster names, IPs, and tokens with placeholders
+        (`example.com`, `demo-cluster`). Never paste kubeconfigs or Secret contents.
+  - type: input
+    id: version
+    attributes:
+      label: KAIO version
+    validations:
+      required: true
+  - type: input
+    id: k8s
+    attributes:
+      label: Kubernetes distribution & version
+      placeholder: e.g. AKS 1.31, kind 1.32
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce (redacted kaio.yaml welcome)
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety
+      options:
+        - label: I redacted secrets, internal hostnames, and identifiers from this report.
+          required: true

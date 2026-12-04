@@ -1,0 +1,27 @@
+title = "KAIO gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "kubeconfig-client-data"
+description = "Kubeconfig embedded client cert/key or token"
+regex = '''(?i)(client-certificate-data|client-key-data|certificate-authority-data)\s*:\s*[A-Za-z0-9+/=]{40,}'''
+keywords = ["client-certificate-data", "client-key-data", "certificate-authority-data"]
+
+[[rules]]
+id = "k8s-serviceaccount-jwt"
+description = "Kubernetes service account token (JWT)"
+regex = '''eyJhbGciOiJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'''
+keywords = ["eyjhbgcioij"]
+
+[[rules]]
+id = "vault-token"
+description = "HashiCorp Vault token"
+regex = '''\b(hvs|hvb|hvr)\.[A-Za-z0-9_-]{24,}\b'''
+keywords = ["hvs.", "hvb.", "hvr."]
+
+[allowlist]
+description = "Obvious placeholders and test fixtures"
+regexes = ['''FAKE-[A-Z0-9-]+-DO-NOT-USE''']
+paths = ['''(^|/)LICENSE$''']

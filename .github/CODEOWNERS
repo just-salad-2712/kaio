@@ -1,0 +1,9 @@
+# Default owners for everything in the repo
+*                     @just-salad-2712
+
+# Security-sensitive paths always need maintainer review
+/.github/             @just-salad-2712
+/.gitleaks.toml       @just-salad-2712
+/scripts/             @just-salad-2712
+/CLAUDE.md            @just-salad-2712
+/specs/               @just-salad-2712
