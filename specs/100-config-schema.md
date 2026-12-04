@@ -77,6 +77,12 @@ spec:
         level: baseline         # baseline | restricted | none   (default: baseline)
         mode: Audit             # Audit | Enforce                (default: Audit)
 
+  metrics:                      # Prometheus used by doctor (spec 200 §4.9)
+    source: kaio                # kaio (monitoring addon) | external
+    url: ""                     # external: https://prometheus.example.com
+    serviceRef: {}              # or in-cluster: { namespace: monitoring, name: prometheus-operated, port: 9090 }
+    bearerTokenSecretRef: {}    # optional, reference only
+
   knowledge:
     dirs: ["./runbooks"]        # local runbooks indexed for `knowledge search` / MCP
 
