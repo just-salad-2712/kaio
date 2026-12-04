@@ -5,6 +5,8 @@ status: draft            # draft | review | accepted | implemented | rejected
 authors: ["@handle"]
 created: YYYY-MM-DD
 related: []              # other specs / ADRs
+personas: []             # P1..P5 (spec 002)
+use_cases: []            # UC IDs (spec 002)
 ---
 
 # <Title>
