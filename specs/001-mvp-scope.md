@@ -4,7 +4,7 @@ title: MVP scope (v0.1) & acceptance criteria
 status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-000, spec-002, ADR-0004, ADR-0005, ADR-0006]
+related: [spec-000, spec-002, ADR-0004, ADR-0005, ADR-0006, ADR-0012]
 personas: [P1, P2, P3, P4, P5]
 use_cases: [UC1, UC2, UC3, UC4, UC5, UC6, UC7, UC8, UC9, UC13]
 ---
@@ -179,4 +179,4 @@ Scenarios on kind under `test/eval/`; each breaks the platform, then asserts
 - ~~Kyverno baseline~~ → **decided:** upstream `kyverno-policies` (Pod Security), Audit by default.
 - ~~Doctor vs Kyverno~~ → **decided:** `doctor` reads PolicyReports; KAIO does not evaluate policies itself.
 - ~~Enterprise adoption kit before v0.1~~ → **deferred:** focus on product; revisit after v0.1.
-- Open: minimum Helm/Kubernetes client library versions to vendor (decide in implementation PR).
+- ~~Open: minimum Helm/Kubernetes client library versions~~ → decided in ADR-0012: Helm v4 SDK (≥ v4.3), `k8s.io/*` v0.37 + controller-runtime v0.25, upgraded in lockstep.
