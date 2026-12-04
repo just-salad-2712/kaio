@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -66,5 +67,43 @@ func TestVersionJSON(t *testing.T) {
 	}
 	if want := buildinfo.Get(); got != want {
 		t.Errorf("version JSON = %+v, want %+v", got, want)
+	}
+}
+
+func TestValidateCommand(t *testing.T) {
+	t.Parallel()
+	example := "../config/testdata/spec-example.yaml"
+	dir := t.TempDir()
+	bad := dir + "/bad.yaml"
+	if err := os.WriteFile(bad, []byte("apiVersion: kaio.io/v1alpha1\nkind: Platform\nmetadata: {name: x}\nspec:\n  addons:\n    keda: {replicaz: 2}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name       string
+		args       []string
+		wantCode   int
+		wantStdout []string
+	}{
+		{"valid text", []string{"validate", "-f", example}, ExitOK, []string{"is valid"}},
+		{"valid json", []string{"validate", "-f", example, "-o", "json"}, ExitOK, []string{"[]"}},
+		{"invalid text", []string{"validate", "-f", bad}, ExitError, []string{"bad.yaml:6:12: E_UNKNOWN_FIELD spec.addons.keda.replicaz"}},
+		{"invalid json", []string{"validate", "--file", bad, "-o", "json"}, ExitError, []string{`"code": "E_UNKNOWN_FIELD"`, `"line": 6`}},
+		{"missing file", []string{"validate", "-f", dir + "/none.yaml"}, ExitError, []string{"E_FILE_NOT_FOUND"}},
+		{"bad output flag", []string{"validate", "-o", "xml"}, ExitUsage, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			code, stdout, stderr := run(tc.args...)
+			if code != tc.wantCode {
+				t.Fatalf("exit = %d, want %d\nstdout=%s\nstderr=%s", code, tc.wantCode, stdout, stderr)
+			}
+			for _, s := range tc.wantStdout {
+				if !strings.Contains(stdout, s) {
+					t.Errorf("stdout missing %q:\n%s", s, stdout)
+				}
+			}
+		})
 	}
 }

@@ -1,0 +1,43 @@
+# Example from spec 100 §4.1 (AC1).
+# yaml-language-server: $schema=https://raw.githubusercontent.com/just-salad-2712/kaio/main/schemas/v1alpha1/platform.json
+apiVersion: kaio.io/v1alpha1
+kind: Platform
+metadata:
+  name: demo-cluster            # DNS-1123 label, required
+  labels: {}                    # optional, free-form
+spec:
+  profile: production           # dev | production   (default: dev)
+
+  cluster:
+    context: demo-cluster       # kubeconfig context; default: current context
+    kubernetesVersion: "1.34"   # optional; enables offline compat checks in `validate`
+
+  registry:                     # air-gap / mirror (optional)
+    imageMirror: registry.example.com/kaio      # prefix for every image
+    chartMirror: oci://registry.example.com/charts
+    pullSecretRef: { name: registry-pull }      # reference only; never contents
+
+  delivery:
+    mode: direct                # direct | gitops (spec 210)
+
+  addons:
+    cert-manager:
+      enabled: true
+    monitoring:
+      enabled: true
+      retention: 15d
+      storage: { size: 50Gi, storageClassName: standard }
+    keda:
+      enabled: true
+    kyverno:
+      enabled: true
+      podSecurity:
+        level: baseline         # baseline | restricted | none   (default: baseline)
+        mode: Audit             # Audit | Enforce                (default: Audit)
+
+  knowledge:
+    dirs: ["./runbooks"]        # local runbooks indexed for `knowledge search` / MCP
+
+  audit:
+    sink: stdout                # stdout | file
+    path: ""                    # required when sink=file
