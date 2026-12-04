@@ -29,6 +29,7 @@
           "E_METRICS_SOURCE",
           "E_DEPENDENCY_MISSING",
           "E_INTERNAL",
+          "E_LICENSE_DENIED",
           "E_ISSUER_DUPLICATE",
           "E_ISSUER_TYPE",
           "E_ISSUER_DEFAULT_UNKNOWN",

@@ -183,7 +183,7 @@ func (d *decoder) decode(v reflect.Value, n *yaml.Node, path string, tags fieldT
 		}
 		s := reflect.MakeSlice(v.Type(), len(n.Content), len(n.Content))
 		for i, c := range n.Content {
-			d.decode(s.Index(i), c, fmt.Sprintf("%s[%d]", path, i), fieldTags{})
+			d.decode(s.Index(i), c, fmt.Sprintf("%s[%d]", path, i), fieldTags{enum: tags.enum, format: tags.format})
 		}
 		v.Set(s)
 	case reflect.Map:
@@ -339,6 +339,7 @@ var formats = map[string]struct {
 	"quantity":         {regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$`), 32, "a quantity such as 50Gi"},
 	"k8sMinor":         {regexp.MustCompile(`^1\.[0-9]{1,3}$`), 8, `a Kubernetes minor version such as "1.36"`},
 	"url":              {regexp.MustCompile(`^https://[^\s/@]+(/\S*)?$`), 2048, "an https:// URL without credentials"},
+	"spdx":             {regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+-]*$`), 64, "an SPDX license identifier such as AGPL-3.0-only"},
 }
 
 // FormatPattern returns the regular expression (RE2 and ECMA-262

@@ -37,6 +37,13 @@ type Entry struct {
 	Version    string  `yaml:"version"`
 	AppVersion string  `yaml:"appVersion"`
 	Charts     []Chart `yaml:"charts"`
+	// License is the SPDX identifier of the addon's own project.
+	License string `yaml:"license"`
+	// Upstream is the addon project's source repository.
+	Upstream string `yaml:"upstream"`
+	// Components are deployed parts from other projects that ship their
+	// own images (ADR-0014 §4), e.g. Grafana in kube-prometheus-stack.
+	Components []Component `yaml:"components,omitempty"`
 	// Kubernetes narrows the global range for this version (optional).
 	Kubernetes *Range `yaml:"kubernetes,omitempty"`
 }
@@ -47,6 +54,16 @@ type Chart struct {
 	Repo    string `yaml:"repo" json:"repo"`
 	Version string `yaml:"version" json:"version"`
 	Digest  string `yaml:"digest" json:"digest"`
+}
+
+// Component is a separately licensed part of an addon.
+type Component struct {
+	Name     string `yaml:"name"`
+	License  string `yaml:"license"`
+	Upstream string `yaml:"upstream"`
+	// Disable is the boolean typed field, relative to spec.addons.<addon>,
+	// that removes the component when false (e.g. "grafana.enabled").
+	Disable string `yaml:"disable,omitempty"`
 }
 
 // Range is an inclusive range of Kubernetes minor versions ("1.35").
@@ -131,6 +148,15 @@ func (m *Matrix) check() error {
 					errs = append(errs, fmt.Errorf("%s: chart %q digest must be sha256:<64 hex>", where, c.Name))
 				}
 			}
+			errs = append(errs, checkLicense(where, name, e.License, e.Upstream))
+			seenComp := map[string]bool{}
+			for _, c := range e.Components {
+				if c.Name == "" || seenComp[c.Name] {
+					errs = append(errs, fmt.Errorf("%s: empty or duplicate component name %q", where, c.Name))
+				}
+				seenComp[c.Name] = true
+				errs = append(errs, checkLicense(where, c.Name, c.License, c.Upstream))
+			}
 			if e.Kubernetes != nil {
 				errs = append(errs, checkRange(where+".kubernetes", *e.Kubernetes))
 			}
@@ -138,6 +164,19 @@ func (m *Matrix) check() error {
 		if !seen[av.Default] {
 			errs = append(errs, fmt.Errorf("%s: default version %q is not listed", name, av.Default))
 		}
+	}
+	return errors.Join(errs...)
+}
+
+// checkLicense enforces ADR-0011 §3 / ADR-0014 §2: every component has an
+// allowed SPDX license and an https:// upstream.
+func checkLicense(where, component, license, upstream string) error {
+	var errs []error
+	if !LicenseAllowed(license) {
+		errs = append(errs, fmt.Errorf("%s: %s license %q is not an allowed SPDX identifier (ADR-0014)", where, component, license))
+	}
+	if !strings.HasPrefix(upstream, "https://") {
+		errs = append(errs, fmt.Errorf("%s: %s upstream must be an https:// URL", where, component))
 	}
 	return errors.Join(errs...)
 }

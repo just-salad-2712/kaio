@@ -328,6 +328,17 @@
       },
       "type": "object"
     },
+    "GrafanaSpec": {
+      "additionalProperties": false,
+      "description": "GrafanaSpec toggles the Grafana component of kube-prometheus-stack. Grafana is AGPL-3.0; organizations that deny AGPL disable it (ADR-0014).",
+      "properties": {
+        "enabled": {
+          "description": "Enabled deploys Grafana (default true).",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "HTTP01Solver": {
       "additionalProperties": false,
       "description": "HTTP01Solver solves HTTP-01 challenges through an Ingress.",
@@ -456,6 +467,30 @@
       },
       "type": "object"
     },
+    "LicensePolicy": {
+      "additionalProperties": false,
+      "description": "LicensePolicy restricts the licenses of deployed components (ADR-0014).",
+      "properties": {
+        "deny": {
+          "description": "Deny lists SPDX license identifiers, e.g. AGPL-3.0-only. Deprecated identifiers such as AGPL-3.0 match both their -only and -or-later forms.",
+          "items": {
+            "anyOf": [
+              {
+                "const": ""
+              },
+              {
+                "description": "an SPDX license identifier such as AGPL-3.0-only",
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]*$"
+              }
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "MetricsSpec": {
       "additionalProperties": false,
       "description": "MetricsSpec selects the Prometheus-compatible endpoint used by doctor. With source kaio, KAIO's monitoring addon is used; with source external, exactly one of URL or ServiceRef must be set.",
@@ -514,6 +549,9 @@
       "properties": {
         "enabled": {
           "type": "boolean"
+        },
+        "grafana": {
+          "$ref": "#/$defs/GrafanaSpec"
         },
         "namespace": {
           "anyOf": [
@@ -652,6 +690,9 @@
         "metrics": {
           "$ref": "#/$defs/MetricsSpec"
         },
+        "policy": {
+          "$ref": "#/$defs/PolicySpec"
+        },
         "profile": {
           "enum": [
             "dev",
@@ -686,6 +727,16 @@
             "Enforce"
           ],
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "PolicySpec": {
+      "additionalProperties": false,
+      "description": "PolicySpec holds organization policies checked by validate.",
+      "properties": {
+        "licenses": {
+          "$ref": "#/$defs/LicensePolicy"
         }
       },
       "type": "object"

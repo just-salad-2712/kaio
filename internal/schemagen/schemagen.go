@@ -105,7 +105,7 @@ func (g *generator) schemaFor(t reflect.Type, tags config.FieldTags) map[string]
 		}
 		return s
 	case reflect.Slice:
-		return map[string]any{"type": "array", "items": g.schemaFor(t.Elem(), config.FieldTags{})}
+		return map[string]any{"type": "array", "items": g.schemaFor(t.Elem(), config.FieldTags{Enum: tags.Enum, Format: tags.Format})}
 	case reflect.Map:
 		return map[string]any{"type": "object", "additionalProperties": g.schemaFor(t.Elem(), config.FieldTags{})}
 	default:

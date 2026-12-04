@@ -126,7 +126,10 @@ plan and refuses if the cluster drifted since it was produced.
 ### 4.6 Compatibility matrix & artifact pinning (`internal/compat/matrix.yaml`, embedded)
 Per addon version: chart repo/name/version, **chart digest** (OCI digest or
 sha256 of the `.tgz`), **image digests**, supported Kubernetes range, peer
-constraints (e.g. KEDA version ↔ Prometheus Operator CRD version).
+constraints (e.g. KEDA version ↔ Prometheus Operator CRD version), and the
+SPDX `license` + `upstream` of the addon and of each `component` from another
+project that ships its own image (ADR-0011 §3, ADR-0014 §4). Licenses outside
+the ADR-0014 §2 allowlist fail matrix loading (and therefore CI).
 - Charts are verified against the digest before rendering; mismatch → `E_ARTIFACT_DIGEST`.
 - All rendered images are rewritten to `image@sha256:...` (and to the mirror if set).
 - `kaio mirror list` is generated from this matrix.

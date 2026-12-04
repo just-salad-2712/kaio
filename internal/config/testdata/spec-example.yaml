@@ -41,6 +41,10 @@ spec:
     serviceRef: {}              # or in-cluster: { namespace: monitoring, name: prometheus-operated, port: 9090 }
     bearerTokenSecretRef: {}    # optional, reference only
 
+  policy:
+    licenses:
+      deny: []                  # SPDX ids, e.g. [AGPL-3.0-only, AGPL-3.0-or-later] (ADR-0014)
+
   knowledge:
     dirs: ["./runbooks"]        # local runbooks indexed for `knowledge search` / MCP
 

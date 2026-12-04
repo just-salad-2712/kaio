@@ -25,6 +25,9 @@ type addonDef struct {
 	profile func(v1alpha1.Profile) map[string]any
 	// wiring returns wiring defaults given the enabled addons (layer 3).
 	wiring func(enabled map[string]bool) []controlled
+	// toggles maps a compat-matrix component `disable` field (relative to
+	// spec.addons.<name>) to whether it is on (ADR-0014 license policy).
+	toggles map[string]func(*v1alpha1.Platform) bool
 }
 
 // builtinAddons is ordered by name. Profile and wiring defaults arrive with
@@ -66,7 +69,8 @@ var builtinAddons = []addonDef{
 			}
 			return &a.Monitoring.AddonCommon
 		},
-		typed: monitoringTyped,
+		typed:   monitoringTyped,
+		toggles: map[string]func(*v1alpha1.Platform) bool{"grafana.enabled": grafanaEnabled},
 	},
 }
 
@@ -105,7 +109,8 @@ func effectivePodSecurity(k *v1alpha1.KyvernoAddon) v1alpha1.PodSecuritySpec {
 // monitoringTyped maps typed fields to kube-prometheus-stack values.
 func monitoringTyped(p *v1alpha1.Platform) []controlled {
 	m := p.Spec.Addons.Monitoring
-	var out []controlled
+	// Always owned: the license policy (ADR-0014) relies on the typed field.
+	out := []controlled{{"spec.addons.monitoring.grafana.enabled", "grafana.enabled", grafanaEnabled(p)}}
 	if m.Retention != "" {
 		out = append(out, controlled{"spec.addons.monitoring.retention", "prometheus.prometheusSpec.retention", m.Retention})
 	}
@@ -119,6 +124,13 @@ func monitoringTyped(p *v1alpha1.Platform) []controlled {
 		}
 	}
 	return out
+}
+
+// grafanaEnabled reports whether kube-prometheus-stack deploys Grafana
+// (default true, as upstream).
+func grafanaEnabled(p *v1alpha1.Platform) bool {
+	m := p.Spec.Addons.Monitoring
+	return m == nil || m.Grafana == nil || m.Grafana.Enabled == nil || *m.Grafana.Enabled
 }
 
 // addonEntry is one declared addon.

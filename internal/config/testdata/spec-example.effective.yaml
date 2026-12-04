@@ -54,6 +54,8 @@ spec:
       enabled: true
       namespace: monitoring
       values:
+        grafana:
+          enabled: true
         prometheus:
           prometheusSpec:
             retention: 15d
