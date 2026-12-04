@@ -73,9 +73,18 @@ type Addon interface {
 2. **Preflight** — cluster version, compat matrix, permission check via
    `SelfSubjectAccessReview`, lock availability, foreign-release detection.
 3. **Render** — pure render of all enabled addons and wiring.
-4. **Diff** — Helm server-side dry-run per release + server-side-apply dry-run
-   for wiring objects → plan (create/update/delete per object, no Secret
-   contents; Secret objects shown as name only).
+4. **Diff** — produces a plan (create/update/delete per object, no Secret
+   contents; Secret objects shown as name only). Two modes, recorded in the
+   plan as `diffMode`:
+   - `server` — Helm server-side dry-run + server-side-apply dry-run. Most
+     accurate (admission/defaulting applied), but Kubernetes authorizes
+     dry-run like a real write, so it **requires the applier identity**.
+     Default for `kaio apply`.
+   - `client` — render locally and compare with live objects fetched via
+     `ReadClient` (normalized three-way diff). Works with `kaio-reader`.
+     Default for `kaio plan` when the identity lacks write permission
+     (checked via `SelfSubjectAccessReview`); may miss admission-time mutations,
+     which the output states.
 5. **Apply** (apply only) — per addon in DAG order: CRDs → release → wait for
    `Readiness` (default timeout 5m, configurable) → next addon.
 6. **Wire** — server-side apply of wiring objects with field manager `kaio`.
@@ -90,6 +99,11 @@ plan and refuses if the cluster drifted since it was produced.
 - A release or CRD of the same addon not managed by KAIO → `E_FOREIGN_RELEASE`;
   KAIO never takes it over in v0.1.
 - Re-applying an unchanged config yields an empty plan and no API writes.
+- **Installation record:** after each apply, the engine writes a non-secret
+  record (`ConfigMap` `kaio-system/kaio-installation-<platform>`, later a CRD)
+  with addon versions, chart digests, plan hash, and timestamp. Read paths
+  (`status`, `doctor`, client-side `plan`, MCP, Web UI) use this record and
+  never Helm's Secret-backed release storage.
 - A `Lease` (`kaio-system/kaio-apply-lock`) prevents concurrent applies;
   stale locks expire after the apply timeout. This is the first user of the
   `Store` Kubernetes backend (ADR-0005).
@@ -146,7 +160,9 @@ Disabling a producer removes the corresponding wiring on the next apply.
 - [ ] AC11: Every image in rendered manifests is referenced by digest; with `imageMirror` set, every image starts with the mirror prefix.
 - [ ] AC12: A failing upgrade of one addon rolls back only that release; other addons remain unchanged and Ready.
 - [ ] AC13: `kaio apply --plan p.json` refuses when the cluster changed after the plan was created (`E_PLAN_STALE`).
-- [ ] AC14: `kaio rbac --role reader` contains no rule granting access to `secrets`.
+- [ ] AC14: `kaio rbac --role reader` contains no rule granting access to `secrets` and no write verbs.
+- [ ] AC15: With only `kaio-reader`, `kaio plan` succeeds in `client` mode, reports `diffMode: client`, and issues no dry-run or write requests (API audit log check).
+- [ ] AC16: After `kaio apply`, the installation record exists, contains no Secret data, and `kaio status` reads versions from it without any `secrets` request.
 
 ## 7. Alternatives considered
 - **Addons perform their own installs:** flexible, but spreads side effects and privileges across every addon.
