@@ -12,11 +12,12 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 | M0 | Specs | 000, 001, 002, 100, 200, 300, 400, 500; ADR-0001…0008 | — | ✅ done |
 | M1 | Go foundation | `go.mod`, layout (`cmd/kaio`, `pkg/`, `internal/`, `api/v1alpha1`), cobra root + `version`, Makefile (`lint test build`), golangci-lint config, CI `go` job (build, vet, test -race, govulncheck), gomod Dependabot, CodeQL for Go | — | ✅ done |
 | M2 | Config | `api/v1alpha1` types, strict YAML decoding with line/col, defaulting, secret detection, path confinement, `validate`, `init`, JSON Schema generation + drift check | 100-AC1…AC14 | ✅ done |
+| M2b | Issuer config | spec 220 types (`cert-manager.issuers`, `defaultIssuer`), §4.3 validation codes, warning severity | 220-AC1 (validation), AC2, AC3 | ✅ done |
 | M3 | Engine core | addon interface, registry + DAG, `ReadClient` (Secret-refusing), compat matrix loader + digest verification, installation record, Lease lock, audit sink | 200-AC1…AC5, AC9, AC10, AC14 | ⏳ |
-| M4 | Walking skeleton | Helm SDK executor, `plan` (client + server diff), `apply`, `status`, `uninstall` with **cert-manager**; kind e2e job in CI | 001-AC1(partial), AC2, AC6; 200-AC6, AC8, AC12, AC13, AC15, AC16 | ⏳ |
+| M4 | Walking skeleton | Helm SDK executor, `plan` (client + server diff), `apply`, `status`, `uninstall` with **cert-manager** + managed ClusterIssuers; kind e2e job in CI | 001-AC1(partial), AC2, AC6; 200-AC6, AC8, AC12, AC13, AC15, AC16; 220-AC1 (render), AC4, AC5, AC8 | ⏳ |
 | M5 | Remaining addons | monitoring, KEDA, Kyverno (+ upstream policies) and wiring; profiles; `mirror list` | 001-AC1, AC3–AC5; 200-AC7, AC11 | ⏳ |
-| M5b | GitOps render | `delivery.mode: gitops`, `kaio render --format argocd\|manifests`, `--verify-artifacts`, secret scan on output, `E_GITOPS_MODE` (spec 210, ADR-0009) | 210-AC1…AC8, AC10; 100-AC9 (amended) | ⏳ |
-| M6 | Doctor | finding model, ≥20 rules, `--security`, SARIF, `--fail-on`; eval scenarios E1–E5 | 001-AC7…AC9 | ⏳ |
+| M5b | GitOps render | `delivery.mode: gitops`, `kaio render --format argocd\|manifests`, `--verify-artifacts`, secret scan on output, `E_GITOPS_MODE` (spec 210, ADR-0009); issuers in last sync-wave | 210-AC1…AC8, AC10; 100-AC9 (amended); 220-AC9 | ⏳ |
+| M6 | Doctor | finding model, ≥20 rules (incl. spec 220 `cert-manager.*`), `--security`, SARIF, `--fail-on`; eval scenarios E1–E5 | 001-AC7…AC9; 220-AC6, AC7 | ⏳ |
 | M7 | Knowledge + MCP | embedded knowledge pack, BM25, local runbooks; MCP stdio tools, envelope, sanitization, audit; E6/E7 | 001-AC11…AC16; 300-AC1…AC10 | ⏳ |
 | M8 | kaio-server | server chart, hardening, leader-elected scans, REST API, MCP HTTP, OIDC/TokenReview auth, headers, rate limits | 500-AC1…AC5, AC8…AC13 | ⏳ |
 | M9 | Web UI | templates + htmx pages, CSP, browser tests (XSS/CSP), accessibility | 500-AC6, AC7, AC14 | ⏳ |

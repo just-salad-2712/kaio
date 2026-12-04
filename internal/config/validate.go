@@ -20,8 +20,8 @@ type Result struct {
 	Effective *Effective
 }
 
-// OK reports whether the config is valid.
-func (r *Result) OK() bool { return len(r.Diagnostics) == 0 }
+// OK reports whether the config is valid (warnings allowed).
+func (r *Result) OK() bool { return r.Diagnostics.Errors() == 0 }
 
 // Options tunes validation.
 type Options struct {
@@ -37,7 +37,9 @@ type Options struct {
 func LoadFile(path string, opts Options) *Result {
 	data, err := readBounded(path)
 	if err != nil {
-		return &Result{Diagnostics: Diagnostics{{Code: EFileNotFound, File: path, Message: err.Error()}}}
+		ds := Diagnostics{{Code: EFileNotFound, File: path, Message: err.Error()}}
+		ds.finalize()
+		return &Result{Diagnostics: ds}
 	}
 	if opts.BaseDir == "" {
 		opts.BaseDir = filepath.Dir(path)
@@ -51,7 +53,7 @@ func LoadFile(path string, opts Options) *Result {
 			r.Diagnostics[i].File = filepath.Join(filepath.Dir(path), r.Diagnostics[i].File)
 		}
 	}
-	r.Diagnostics.Sort()
+	r.Diagnostics.finalize()
 	return r
 }
 
@@ -94,11 +96,12 @@ func Validate(data []byte, opts Options) *Result {
 		m := compat.Default()
 		r.Diagnostics = append(r.Diagnostics, compatChecks(doc, builtinAddons, m)...)
 		r.Diagnostics = append(r.Diagnostics, conflicts(doc, builtinAddons)...)
-		if len(r.Diagnostics) == 0 {
+		r.Diagnostics = append(r.Diagnostics, issuerChecks(doc)...)
+		if r.Diagnostics.Errors() == 0 {
 			r.Effective = computeEffective(doc, builtinAddons, m)
 		}
 	}
-	r.Diagnostics.Sort()
+	r.Diagnostics.finalize()
 	return r
 }
 

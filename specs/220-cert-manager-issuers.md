@@ -52,7 +52,7 @@ spec:
               - http01: { ingressClassName: nginx }
               - dns01:
                   route53: { region: ap-southeast-1, role: "" }  # IRSA preferred, no static keys
-                  selector: { dnsZones: ["example.com"] }
+                selector: { dnsZones: ["example.com"] }       # per solver, as in cert-manager
         - name: vault
           vault:
             server: https://vault.example.com

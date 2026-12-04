@@ -1,0 +1,33 @@
+# spec 220 §4.1 example.
+apiVersion: kaio.io/v1alpha1
+kind: Platform
+metadata:
+  name: demo-cluster
+spec:
+  addons:
+    cert-manager:
+      enabled: true
+      defaultIssuer: letsencrypt
+      issuers:
+        - name: selfsigned-dev
+          selfSigned: {}
+        - name: internal-ca
+          ca:
+            secretRef: { name: internal-ca-keypair }        # tls.crt/tls.key, in cert-manager namespace
+        - name: letsencrypt
+          acme:
+            server: production                              # production | staging | <https URL>
+            email: platform@example.com
+            privateKeySecretRef: { name: letsencrypt-account }   # created by cert-manager
+            solvers:
+              - http01: { ingressClassName: nginx }
+              - dns01:
+                  route53: { region: ap-southeast-1, role: "" }  # IRSA preferred, no static keys
+                selector: { dnsZones: ["example.com"] }       # per solver, as in cert-manager
+        - name: vault
+          vault:
+            server: https://vault.example.com
+            path: pki_int/sign/kaio
+            caBundleSecretRef: { name: vault-ca }
+            auth:
+              kubernetes: { role: cert-manager, mountPath: /v1/auth/kubernetes }

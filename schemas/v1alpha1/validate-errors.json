@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/just-salad-2712/kaio/main/schemas/v1alpha1/validate-errors.json",
   "title": "kaio validate -o json (spec 100 §4.7)",
-  "description": "Array of validation errors; empty when the configuration is valid. Values from the configuration are never included.",
+  "description": "Array of diagnostics (errors and warnings); empty when there are none. Values from the configuration are never included.",
   "type": "array",
   "items": {
     "type": "object",
     "additionalProperties": false,
-    "required": ["code", "path", "line", "column", "message"],
+    "required": ["code", "severity", "path", "line", "column", "message"],
     "properties": {
       "code": {
         "type": "string",
@@ -25,9 +25,17 @@
           "E_SECRET_IN_CONFIG",
           "E_UNSUPPORTED",
           "E_FILE_NOT_FOUND",
-          "E_PATH_EXTERNAL"
+          "E_PATH_EXTERNAL",
+          "E_ISSUER_DUPLICATE",
+          "E_ISSUER_TYPE",
+          "E_ISSUER_DEFAULT_UNKNOWN",
+          "E_ISSUER_ACME_EMAIL",
+          "E_ISSUER_ACME_STAGING_PROD",
+          "E_ISSUER_URL",
+          "W_ISSUER_ACME_AIRGAP"
         ]
       },
+      "severity": { "type": "string", "enum": ["error", "warning"], "description": "Warnings (W_* codes) do not fail validation." },
       "file": { "type": "string", "description": "File the error is in (kaio.yaml or a values file)." },
       "path": { "type": "string", "description": "Dotted path, e.g. spec.addons.kyverno.podSecurity.mode; empty for file-level errors." },
       "line": { "type": "integer", "minimum": 0, "description": "1-based line; 0 when unknown." },
