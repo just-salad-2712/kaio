@@ -72,6 +72,8 @@ layer** on top — it generates for them, it does not replace them.
 
 > Superseded for v0.1 by ADR-0007: the first public milestone is `v0.1.0-beta`
 > including a read-only `kaio-server` and Web UI.
+> Post-beta themes: v0.2 Security & Ops · v0.3 Traffic & Observability ·
+> v0.4 Cost & Scale — see `docs/roadmap/backlog-v0.2.md` (post-beta roadmap).
 | Stage | Scope |
 |---|---|
 | MVP (`v0.1`) | CLI, 3–4 deep addons, `plan/apply/status/doctor`, `direct` mode, read-only MCP (stdio) |

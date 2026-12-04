@@ -1,50 +1,48 @@
-# v0.2 backlog
+# Post-beta roadmap (v0.2 – v0.4)
 
-Ideas accepted in principle but outside the frozen beta scope (ADR-0010).
-Each item needs its own spec before implementation; ordering is indicative.
+Accepted in principle, outside the frozen beta scope (ADR-0010). Each item
+needs its own spec before implementation. Every integrated component must
+pass ADR-0011/ADR-0014 at integration time (license re-verified then).
+Themes agreed with the maintainer on 2026-12-04.
 
-| Item | Notes | Origin |
+## v0.2 — Security & Ops
+| Item | Integrate / build | Notes |
 |---|---|---|
-| GitOps automation | Open PRs from `kaio render`, Argo CD sync status, drift reporting | spec 210 §3 |
-| Adopt existing releases | Take over Helm releases not installed by KAIO (today `E_FOREIGN_RELEASE`) | spec 200 §3 |
-| Backup & restore (Velero) | Integrate Velero (Apache-2.0, CNCF Sandbox) per ADR-0011: install, schedules, BSL/VSL config by reference, doctor rules for failed/expired backups | ADR-0011 |
-| **PVC shrink / migrate to smaller volume** | See below | spec 230 §4.5 |
-| Longhorn / Rook-Ceph | Self-hosted production storage | spec 230 §3 |
-| Istio | Mesh addon incl. cert-manager CA wiring | spec 001 §7 |
-| Addon Packs (OCI) + gRPC plugins | Extension model | spec 000 |
-| AKS/GKE → Tier 1 | Platform-specific CSI/identity | ADR-0010 |
-| Agent harness write tiers | plan → approve → apply via MCP/UI | ADR-0006, ADR-0007 |
-| **Guarded Inspect (AI cluster debugger)** | Curated read-only debugging tools for any workload, per-user authorization; see below | maintainer, 2026-12-04 |
-| **AIOps / incident-response integration** | n8n, Alertmanager, chat-ops; see below | maintainer, 2026-12-04 |
+| External Secrets Operator | integrate (Apache-2.0) | OpenBao / Vault (API) / AWS Secrets Manager; refs only |
+| Trivy Operator | integrate (Apache-2.0) | image CVEs + config audit → doctor findings, SARIF |
+| Falco | integrate (Apache-2.0) | runtime detection; alerts into AIOps webhooks |
+| Image signature verification | wiring (Kyverno `verifyImages`, cosign) | audit → enforce per profile |
+| CIS benchmark + compliance report | integrate kube-bench (Apache-2.0) + **build** report | map findings to CIS / ISO 27001 / PCI DSS; PDF/CSV export |
+| Guarded Inspect | **build** | see design notes below |
+| AIOps / n8n incident response | **build** | see design notes below |
+| Velero backup & restore | integrate (Apache-2.0, CNCF Sandbox) | schedules, BSL/VSL by reference, doctor |
+| GitOps automation | **build** | PRs from render, sync status, drift |
+| Adopt existing releases | **build** | today `E_FOREIGN_RELEASE` |
 
-## PVC shrink / migrate (design notes for the future spec)
+## v0.3 — Traffic & Observability
+| Item | Integrate / build | Notes |
+|---|---|---|
+| Gateway API + Envoy Gateway | integrate (Apache-2.0) | default north-south entry; cert-manager wiring |
+| ingress-nginx → Gateway API migration assistant | **build** | scan Ingress + annotations, generate HTTPRoute/Gateway, diff report (detection rule ships in beta) |
+| external-dns | integrate (Apache-2.0) | IRSA on EKS |
+| AWS Load Balancer Controller | integrate (Apache-2.0) | EKS Tier 1 |
+| Logs | integrate | Fluent Bit / OTel Collector (Apache-2.0) + backend: VictoriaLogs (Apache-2.0) or Loki (AGPL-3.0, deny-able per ADR-0014) |
+| Tracing | integrate | OTel Collector + Jaeger (Apache-2.0) |
+| Golden-signals dashboards in KAIO UI | **build** | usable when Grafana is disabled (ADR-0014) |
+| Kubernetes upgrade readiness | **build** | deprecated API scan, addon compat, pre-upgrade checklist |
+| Istio | integrate (Apache-2.0) | mesh + cert-manager CA wiring |
+| Addon Packs (OCI) + gRPC plugins | **build** | extension model |
 
-Rare operation, high risk → **manual trigger only, never automatic**, always
-through the agent-harness approval flow.
-
-**Integration first (ADR-0011):** evaluate Velero file-system backup
-(Kopia) + restore with resource modifiers to restore a PVC's data into a
-smaller PVC. If that cannot guarantee consistency or the target size, KAIO
-builds its own migration job.
-
-**Required procedure (either implementation):**
-1. **Plan** — `kaio storage shrink plan <ns>/<pvc> --size 20Gi`: checks used
-   bytes + headroom fit, workload kind (Deployment/StatefulSet), access mode,
-   storage class, available snapshot support; outputs a hashed plan.
-2. **Approve** — human approval (CLI/UI), plan hash bound.
-3. **Snapshot** — VolumeSnapshot (or Velero backup) of the source; abort if it fails.
-4. **Quiesce** — scale workload to 0 (or app-specific hook for databases;
-   databases default to logical dump/restore, never raw file copy while running).
-5. **Copy** — new PVC at target size; copy job (`rsync -aHAX --numeric-ids`,
-   non-root where possible) or Velero restore; verify file count + checksums.
-6. **Swap** — point workload at the new PVC (StatefulSets need volumeClaimTemplate
-   handling: orphan-delete and recreate, documented), scale back up, readiness check.
-7. **Retain** — old PVC/PV kept with `Retain` and a label for N days (default 7) for rollback.
-8. **Rollback** — one command reverting step 6 while the old PVC exists.
-9. **Audit** — every step recorded; doctor shows in-progress/failed migrations.
-
-Out of scope even then: in-place shrink (impossible), block-mode volumes,
-ReadWriteMany volumes without a quiesce story.
+## v0.4 — Cost & Scale
+| Item | Integrate / build | Notes |
+|---|---|---|
+| OpenCost | integrate (Apache-2.0) | cost per namespace/team; joins storage rightsizing |
+| VPA (recommendation mode) | integrate (Apache-2.0) | CPU/memory rightsizing findings |
+| Karpenter | integrate (Apache-2.0) | EKS node autoscaling |
+| Longhorn / Rook-Ceph | integrate (Apache-2.0) | self-hosted production storage |
+| PVC shrink / migrate | integrate Velero or **build** | see design notes below |
+| Agent harness write tiers | **build** | plan → approve → apply via MCP/UI/chat-ops |
+| AKS / GKE → Tier 1 | **build** | platform-specific CSI/identity |
 
 ## Guarded Inspect — AI cluster debugger (design notes)
 
