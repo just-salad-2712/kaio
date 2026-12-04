@@ -41,8 +41,16 @@ This is a **public** repo. Treat every byte you write as published.
 
 ## 3. Workflow
 
-- Branch from `main`: `spec/<slug>`, `feat/<slug>`, `fix/<slug>`.
-- Never push to `main`. Open a PR using the template.
+Trunk-based with release branches — see `docs/adr/0003-sdlc-and-branching-model.md`.
+
+- Branch from `main`: `spec/`, `feat/`, `fix/`, `docs/`, `chore/`, `ci/` + `<slug>`.
+  Keep branches short-lived; one spec or concern per PR.
+- Never push to `main` or `release-*`; never create, move, or delete `v*` tags
+  (maintainers only).
+- Fixes land in `main` first; backports are cherry-picks (`git cherry-pick -x`)
+  in a PR against `release-X.Y`.
+- Squash merge only; the PR title must be a Conventional Commit
+  (it becomes the changelog entry). Breaking changes: `feat!:` / `BREAKING CHANGE:`.
 - Commits: Conventional Commits + DCO sign-off (`git commit -s`).
 - Run before every commit: `pre-commit run --all-files`.
 - Once code exists: `make lint test` must pass.

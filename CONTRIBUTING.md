@@ -9,6 +9,20 @@
    spec's *Acceptance Criteria*.
 4. Bug fixes and docs can skip the spec step.
 
+## Branching & releases
+
+Trunk-based with release branches ([ADR-0003](docs/adr/0003-sdlc-and-branching-model.md)):
+
+| Branch | Use |
+|---|---|
+| `main` | Trunk — always releasable |
+| `spec/*`, `feat/*`, `fix/*`, `docs/*`, `chore/*`, `ci/*` | Short-lived work branches → PR to `main` |
+| `release-X.Y` | Stabilization & patches; receives cherry-picks only |
+
+- Fix in `main` first, then backport: `git cherry-pick -x <sha>` → PR to `release-X.Y`.
+- Releases are signed tags `vX.Y.Z` (RCs: `vX.Y.0-rc.N`), created by maintainers.
+- Squash merge only — make the PR title a good Conventional Commit.
+
 ## Commit requirements
 
 - **DCO sign-off** on every commit: `git commit -s` ([developercertificate.org](https://developercertificate.org/)).
