@@ -1,0 +1,157 @@
+---
+spec: 500
+title: kaio-server and read-only Web UI (beta)
+status: accepted
+authors: ["@just-salad-2712"]
+created: 2026-12-04
+related: [spec-001, spec-200, spec-300, ADR-0005, ADR-0006, ADR-0007, ADR-0008]
+personas: [P1, P2, P3, P4]
+use_cases: [UC4, UC6, UC7, UC8, UC9, UC13]
+---
+
+# kaio-server and read-only Web UI (beta)
+
+## 1. Problem
+CLI output reaches only the person who ran it. Teams need a shared, always-on
+view of platform health and security findings, and AI clients need a network
+MCP endpoint — without handing anyone cluster write access or Secrets.
+
+## 2. Goals
+- An in-cluster, highly available, **read-only** server exposing:
+  Web UI, REST API, MCP over streamable HTTP, Prometheus metrics.
+- Strong authentication by default; no anonymous access in any mode except
+  loopback-bound local mode with a one-time token.
+- Periodic doctor scans so the UI shows fresh results without users running the CLI.
+
+## 3. Non-goals (beta)
+- Any write path: apply, approve, uninstall, config edits (ADR-0007).
+- Multi-cluster aggregation.
+- Fine-grained per-page authorization (single `viewer` role in beta).
+- External databases (Kubernetes backend only, ADR-0005).
+
+## 4. Proposal
+
+### 4.1 Deployment
+- Built-in component enabled with `spec.server.enabled: true` in `kaio.yaml`
+  (spec 100 extended with the `server` block below); installed by the engine
+  like an addon, from a signed chart in this repo.
+- Namespace `kaio-system`; Deployment with 2 replicas, PDB `minAvailable: 1`,
+  topology spread across nodes, `ServiceAccount` bound to `kaio-reader` only.
+- Pod security: non-root, read-only root filesystem, `seccompProfile: RuntimeDefault`,
+  drop ALL capabilities, no service-account token for anything but the API server,
+  `NetworkPolicy` allowing ingress on the HTTPS port and egress to the API server only.
+- Image: distroless static, signed (cosign), digest-pinned.
+
+```yaml
+spec:
+  server:
+    enabled: true
+    replicas: 2
+    scanInterval: 10m
+    tls:
+      certManager: true            # issue via cert-manager when enabled (wiring)
+      secretName: ""               # or bring your own TLS Secret (reference only)
+    auth:
+      mode: oidc                   # oidc | kubernetes
+      oidc:
+        issuerURL: https://idp.example.com
+        clientID: kaio
+        clientSecretRef: { name: kaio-oidc }   # reference only
+        allowedGroups: ["platform-team"]
+    ingress:
+      enabled: false
+      host: kaio.example.com
+```
+
+### 4.2 Architecture
+- Stateless HTTP server; **leader election** (Lease) elects one replica to run
+  scheduled doctor scans.
+- Scan results are stored as a `ConfigMap`-backed `Report` object (later a CRD)
+  in `kaio-system` via the `Store` Kubernetes backend; all replicas serve reads
+  from it. Reports contain no Secret data (same redaction as spec 300).
+- The REST API, Web UI handlers, and MCP tools all call the same core package
+  (`pkg/`), never each other over HTTP.
+
+### 4.3 Interfaces
+| Path | Purpose | Auth |
+|---|---|---|
+| `/` … | Web UI (server-rendered, ADR-0008) | session cookie |
+| `/api/v1alpha1/…` | REST JSON: `status`, `findings`, `findings/{id}`, `plan`, `knowledge/search`, `audit` | bearer |
+| `/mcp` | MCP streamable HTTP, tools from spec 300 | bearer |
+| `/metrics` | Prometheus metrics | separate port, NetworkPolicy-restricted |
+| `/healthz`, `/readyz` | probes | none, separate port |
+
+**Web UI pages:** Overview (addon health, last scan, finding counts by
+severity) · Findings (filter by addon/severity/area) · Finding detail
+(evidence, remediation, knowledge doc, untrusted cluster text visibly marked)
+· Plan preview (client-mode diff) · Knowledge search · Audit log (viewer sees
+records without argument values).
+
+### 4.4 Authentication & authorization
+- **`oidc` mode (UI + API):** Authorization Code + PKCE; ID token validated
+  (issuer, audience, signature via JWKS, expiry, nonce). Sessions are
+  server-side state encoded in an encrypted, signed cookie (AES-GCM; key from a
+  Secret referenced by name, rotated by restart); cookie `HttpOnly`, `Secure`,
+  `SameSite=Lax`, 8 h absolute / 1 h idle timeout. Bearer access tokens
+  accepted on `/api` and `/mcp`.
+- **`kubernetes` mode:** bearer tokens validated with `TokenReview`; group
+  membership checked against `allowedGroups`. UI login via pasted token is
+  **not** offered (tokens in browsers are discouraged).
+- **Authorization (beta):** authenticated **and** in `allowedGroups` → `viewer`;
+  otherwise 403. Empty `allowedGroups` is a configuration error (no implicit allow-all).
+- **Local mode:** `kaio ui` runs the same server on the user's machine using
+  their kubeconfig, bound to `127.0.0.1` only, with a random one-time token in
+  the printed URL exchanged for a session cookie.
+- CSRF: double-submit token on every state-changing request (login/logout).
+
+### 4.5 Transport & headers
+- TLS 1.2+ only (prefer 1.3), modern cipher suites; plain HTTP refused except
+  loopback local mode. Certificates from cert-manager (wiring) or a referenced Secret.
+- Headers on every response: CSP from ADR-0008, `Strict-Transport-Security`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+  `Permissions-Policy` (all features off), `Cross-Origin-Opener-Policy: same-origin`.
+- Request limits: body 1 MiB, header 16 KiB, read/write timeouts, rate limit
+  per identity (default 120 req/min UI+API, 60/min MCP).
+
+### 4.6 Observability & audit
+- Structured JSON logs (no tokens, cookies, or Authorization headers ever logged).
+- Metrics: request counts/latency per route, scan duration, findings by severity,
+  auth failures, rate-limit rejections.
+- Audit records (AuditSink): logins/logouts, API and MCP calls (spec 300 §4.5 fields).
+
+## 5. Security considerations
+- **Blast radius:** server identity is `kaio-reader`; compromise yields read
+  access to non-Secret cluster state, nothing more.
+- **Secrets:** OIDC client secret and session key are read from Secrets
+  **referenced by name** via a dedicated, narrowly scoped Role
+  (`get` on those two named Secrets in `kaio-system` only).
+- **Prompt injection / XSS:** untrusted cluster text rendered only through
+  `html/template` escaping, inside visually marked blocks; never as HTML.
+- **CSRF/clickjacking:** CSRF tokens, `frame-ancestors 'none'`.
+- **Session security:** encrypted cookies, rotation on login, idle/absolute timeouts.
+- **Supply chain:** no npm; htmx vendored with recorded hash; image distroless + signed.
+- **Threat model:** STRIDE analysis for the server is part of spec 400.
+
+## 6. Acceptance Criteria
+- [ ] AC1: With `server.enabled: true`, `kaio apply` on kind deploys 2 Ready replicas; deleting the leader causes the other to take over scans within 30 s.
+- [ ] AC2: The server ServiceAccount can perform no write and no `secrets` access except `get` on the two named Secrets (RBAC test via `SubjectAccessReview`).
+- [ ] AC3: Every UI page, API route, and `/mcp` returns 401 without credentials, and 403 for an authenticated identity outside `allowedGroups`.
+- [ ] AC4: Config with `auth.mode: oidc` and empty `allowedGroups` fails validation.
+- [ ] AC5: OIDC login with a mock IdP succeeds; tokens with wrong audience, issuer, nonce, or expired are rejected.
+- [ ] AC6: All responses carry the headers in §4.5; CSP blocks an injected inline script (browser test).
+- [ ] AC7: An event containing `<script>` and injection text renders escaped inside a marked untrusted block (E6 in browser).
+- [ ] AC8: No response, log line, metric label, or audit record contains canary Secret values, session cookies, or bearer tokens (E7 extended).
+- [ ] AC9: MCP over `/mcp` passes the spec 300 contract tests with bearer auth.
+- [ ] AC10: Plain HTTP is refused when bound to a non-loopback address.
+- [ ] AC11: `kaio ui` binds only to 127.0.0.1; the one-time token works once and then expires.
+- [ ] AC12: Rate limits return 429 with `Retry-After` when exceeded.
+- [ ] AC13: Container runs as non-root with read-only root filesystem and no capabilities (pod spec test + Kyverno `restricted` policies pass).
+- [ ] AC14: Web UI pages meet WCAG 2.1 AA color contrast and are keyboard navigable (automated axe check).
+
+## 7. Alternatives considered
+- **SPA frontend:** see ADR-0008.
+- **Basic auth / static tokens:** weak for shared deployments; not offered.
+- **Server with applier identity for richer plans:** violates ADR-0007 read-only beta.
+
+## 8. Open questions
+- None blocking; agent-harness write tiers are a post-beta spec.

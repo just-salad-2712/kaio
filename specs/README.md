@@ -10,9 +10,11 @@ Every non-trivial KAIO feature is specified here **before** it is built.
 | 100 | [`kaio.yaml` config schema (v1alpha1)](100-config-schema.md) | accepted |
 | 200 | [Addon interface, DAG, wiring & lifecycle engine](200-addon-engine.md) | accepted |
 | 300 | [MCP server (read-only tier)](300-mcp-server.md) | accepted |
+| 400 | Threat model (STRIDE) | planned |
+| 500 | [kaio-server & read-only Web UI (beta)](500-server-and-web-ui.md) | accepted |
 
 ## Rules
 - Copy [`_template.md`](_template.md) → `NNN-short-title.md`.
-- Numbering: `0xx` product/scope, `1xx` config & API, `2xx` addons & plugins, `3xx` MCP, `4xx` security & supply chain.
+- Numbering: `0xx` product/scope, `1xx` config & API, `2xx` addons & plugins, `3xx` MCP, `4xx` security & supply chain, `5xx` server & UI.
 - Status: `draft → review → accepted → implemented` (or `rejected`).
 - Acceptance Criteria must be testable — they become test cases.
