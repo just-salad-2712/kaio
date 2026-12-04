@@ -21,6 +21,7 @@ Agents never create, move, or delete `v*` tags — prepare and hand off to a mai
 3. After merge, draft patch notes; maintainer tags `vX.Y.(Z+1)`.
 
 ## Checks before hand-off
+- Threat model (spec 400): every "Verified by" item passes in CI; zero open high/critical advisories.
 - No unreleased spec marked `implemented` without code on the release branch.
 - CHANGELOG entry present; upgrade notes for breaking changes.
 - Security fixes: coordinate disclosure via GitHub Security Advisory before tagging.
