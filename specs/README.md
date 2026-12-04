@@ -10,6 +10,7 @@ Every non-trivial KAIO feature is specified here **before** it is built.
 | 100 | [`kaio.yaml` config schema (v1alpha1)](100-config-schema.md) | accepted |
 | 200 | [Addon interface, DAG, wiring & lifecycle engine](200-addon-engine.md) | accepted |
 | 210 | [GitOps render & OCI chart for kaio-server](210-gitops-render.md) | accepted |
+| 220 | [cert-manager managed ClusterIssuers](220-cert-manager-issuers.md) | accepted |
 | 300 | [MCP server (read-only tier)](300-mcp-server.md) | accepted |
 | 400 | [Threat model (STRIDE)](400-threat-model.md) | accepted |
 | 500 | [kaio-server & read-only Web UI (beta)](500-server-and-web-ui.md) | accepted |
