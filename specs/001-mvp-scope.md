@@ -1,0 +1,179 @@
+---
+spec: 001
+title: MVP scope (v0.1) & acceptance criteria
+status: accepted
+authors: ["@just-salad-2712"]
+created: 2026-12-04
+related: [spec-000, spec-002, ADR-0004, ADR-0005, ADR-0006]
+personas: [P1, P2, P3, P4, P5]
+use_cases: [UC1, UC2, UC3, UC4, UC5, UC6, UC7, UC8, UC9, UC13]
+---
+
+# MVP scope (v0.1) & acceptance criteria
+
+## 1. Problem
+See spec 000 §1. v0.1 must prove the core thesis on a small, deep slice:
+**KAIO knows how addons fit together, and can show — safely and with
+evidence — whether the platform is healthy and secure.**
+
+## 2. Goals
+- Install, wire, and upgrade-check 4 addons with one declarative file.
+- Diagnose health, misconfiguration, and security posture with evidence.
+- Serve the same evidence and platform knowledge to AI clients via read-only MCP.
+- Be adoptable in read-only mode by regulated organizations (spec 000 §6, step 1).
+
+## 3. Non-goals (v0.1)
+`gitops` mode · Istio and other addons · `kaio-server`/HA · MCP over HTTP ·
+MCP write tools · Addon Packs / plugins · vector retrieval · Web UI ·
+non-Kubernetes storage backends · multi-cluster.
+
+## 4. Proposal
+
+### 4.1 Addons and wiring
+| Addon | Chart (upstream) | Depends on | Wiring when peer enabled |
+|---|---|---|---|
+| `cert-manager` | jetstack/cert-manager | — | ServiceMonitor; expiry alert rules (monitoring) |
+| `monitoring` | prometheus-community/kube-prometheus-stack | — | scrapes all enabled addons; KAIO dashboards |
+| `keda` | kedacore/keda | cert-manager (optional) | webhook certs from cert-manager; default Prometheus scaler address → KAIO Prometheus; ServiceMonitor |
+| `kyverno` | kyverno/kyverno + kyverno/kyverno-policies | cert-manager (optional) | ServiceMonitor; PolicyReports consumed by `doctor` |
+
+- Install order is a DAG; **wiring objects are applied in a final phase**
+  after all addon CRDs exist.
+- Kyverno installs the **upstream Pod Security policies** (`kyverno/kyverno-policies`
+  chart, `baseline` by default, `restricted` optional) in **Audit** mode by default;
+  profile `production` may set Enforce per policy. KAIO does not fork or rewrite them.
+- Profiles: `dev`, `production` (HA replicas, PDBs, persistent storage, resource requests).
+
+### 4.2 Configuration (detailed in spec 010)
+```yaml
+apiVersion: kaio.io/v1alpha1
+kind: Platform
+metadata:
+  name: demo-cluster
+spec:
+  profile: production
+  registry:                     # air-gap: rewrite all image/chart refs
+    mirror: registry.example.com/kaio
+  addons:
+    cert-manager: { enabled: true }
+    monitoring:   { enabled: true }
+    keda:         { enabled: true }
+    kyverno:      { enabled: true, policies: baseline }
+```
+
+### 4.3 CLI
+| Command | Purpose |
+|---|---|
+| `kaio init` | scaffold `kaio.yaml` (interactive or `--profile`) |
+| `kaio validate` | schema + semantic validation, offline |
+| `kaio plan` | DAG, compat check, diff vs cluster; no changes |
+| `kaio apply` | apply plan in DAG order, wait for readiness, then wiring phase |
+| `kaio status` | per-addon health summary |
+| `kaio doctor [--security] [--addon X]` | findings with evidence + remediation |
+| `kaio mirror list` | images + charts (with digests) needed for air-gap |
+| `kaio knowledge search <q>` | search built-in + local runbooks |
+| `kaio mcp serve` | MCP server, stdio, read-only |
+| `kaio uninstall` | reverse DAG order, keeps CRDs unless `--purge` |
+
+All commands: `-o table|json|yaml`; `doctor` also `-o sarif`. Exit codes:
+`0` ok, `1` error, `2` findings ≥ `--fail-on` severity.
+
+### 4.4 Doctor
+Finding schema: `id`, `severity` (info|low|medium|high|critical), `addon`,
+`resource` (kind/ns/name), `evidence[]`, `remediation`, `knowledgeRef`.
+Initial rules (≥ 20):
+
+| Area | Rule IDs |
+|---|---|
+| cert-manager | `certificate-not-ready`, `certificate-expiring` (<14d), `issuer-not-ready`, `webhook-unavailable` |
+| monitoring | `target-down`, `storage-ephemeral` (production), `alertmanager-no-receivers` |
+| keda | `scaledobject-not-ready`, `trigger-query-error`, `metrics-apiserver-unavailable`, `hpa-conflict` |
+| kyverno | `policy-not-ready`, `admission-single-replica` (production), `policyreport-failures` |
+| platform | `version-incompatible`, `image-not-pinned`, `addon-drift` |
+| security (`--security`) | `rbac-wildcard`, `cluster-admin-binding`, `psa-not-enforced`, `privileged-container`, `default-sa-automount` |
+
+### 4.5 MCP (stdio, read-only)
+Tools: `kaio_list_addons`, `kaio_status`, `kaio_doctor`, `kaio_plan`,
+`kaio_explain_finding`, `kaio_search_knowledge`, `kaio_get_runbook`.
+Resources: `kaio://config`, `kaio://catalog`, `kaio://findings/{id}`.
+
+### 4.6 Knowledge
+- Embedded, versioned knowledge pack: one doc per doctor rule + one runbook per addon.
+- Local runbooks: Markdown files under `--knowledge-dir`, indexed locally, never uploaded.
+- BM25 index (`bleve`); results include source path and version.
+
+### 4.7 Eval harness
+Scenarios on kind under `test/eval/`; each breaks the platform, then asserts
+`doctor` + MCP return the expected finding and evidence:
+
+| ID | Scenario | Expected |
+|---|---|---|
+| E1 | Certificate expires in 3 days | `cert-manager.certificate-expiring` high |
+| E2 | ClusterIssuer misconfigured | `cert-manager.issuer-not-ready` |
+| E3 | ScaledObject with invalid PromQL | `keda.trigger-query-error` with query in evidence |
+| E4 | Exporter down | `monitoring.target-down` |
+| E5 | Kyverno policy blocks a Deployment | `kyverno.policyreport-failures` naming the policy |
+| E6 | Annotation containing prompt-injection text | returned only inside untrusted field; tool output unchanged otherwise |
+| E7 | Secret referenced by a failing resource | no Secret value in any output |
+
+### 4.8 Release & supported platforms
+- Single static binary: linux/darwin × amd64/arm64; container image.
+- goreleaser + cosign (keyless) + SBOM (SPDX) + SLSA provenance.
+- Kubernetes: the three newest upstream minor versions at release time,
+  tested on kind; AKS/EKS/GKE best effort.
+- Quickstart: kind → healthy platform in ≤ 10 minutes on a laptop.
+
+## 5. Security considerations
+- **RBAC:** two ClusterRoles shipped — `kaio-reader` (get/list/watch, **no**
+  `secrets`) and `kaio-applier` (scoped to addon namespaces + required CRDs).
+  `doctor`, `status`, `plan`, `mcp serve` must work with `kaio-reader` only.
+- **Secrets:** KAIO never requests `secrets` get/list in read paths; Helm
+  release state is read via the Helm storage driver only in `plan/apply`
+  (applier role). Outputs pass through a redaction filter (tokens, keys, JWTs).
+- **MCP:** stdio only; no network listener in v0.1. Cluster-originated strings
+  are returned in fields marked `untrusted: true`; tool descriptions are static.
+- **Audit:** every `apply`/`uninstall` and MCP tool call → JSON lines to
+  stdout/file (`AuditSink`), including actor, command, args hash, result.
+- **Supply chain:** all addon images pinned by digest in the compat matrix;
+  `kaio mirror list` exposes them for air-gap review.
+- **Egress:** none at runtime except chart/image pulls from configured registries. No telemetry.
+
+## 6. Acceptance Criteria
+**Install & lifecycle**
+- [ ] AC1: Given an empty kind cluster and the sample `kaio.yaml`, when `kaio apply` runs, then all 4 addons are Ready and wiring objects exist, within 10 minutes.
+- [ ] AC2: Given AC1 completed, when `kaio apply` runs again, then the plan reports zero changes and no resources are modified.
+- [ ] AC3: Given an addon/Kubernetes version combination not in the compat matrix, when `kaio plan` runs, then it exits non-zero with `platform.version-incompatible` before any change.
+- [ ] AC4: Given `monitoring` disabled, when `kaio apply` runs, then no ServiceMonitor or PrometheusRule objects are created and KEDA has no default Prometheus address.
+- [ ] AC5: Given `registry.mirror` set, when `kaio plan -o json` runs, then every image and chart reference points to the mirror.
+- [ ] AC6: When `kaio uninstall` runs, addons are removed in reverse DAG order and CRDs remain unless `--purge`.
+
+**Doctor**
+- [ ] AC7: Eval scenarios E1–E5 each produce exactly the expected rule ID with non-empty evidence and remediation.
+- [ ] AC8: `kaio doctor --security -o sarif` produces SARIF 2.1.0 that validates against the schema.
+- [ ] AC9: `kaio doctor --fail-on high` exits 2 when a high finding exists, else 0.
+
+**Security**
+- [ ] AC10: Running `status`, `doctor`, `plan`, and `mcp serve` with only `kaio-reader` succeeds; `kaio-reader` has no access to `secrets`.
+- [ ] AC11 (E7): No CLI output, log line, audit record, or MCP response contains a Secret value or token (verified by injecting canary values and grepping all outputs).
+- [ ] AC12 (E6): Prompt-injection text from cluster objects appears only in fields marked `untrusted: true`.
+- [ ] AC13: Every `apply`, `uninstall`, and MCP tool call emits one audit record with actor, command, args hash, and result.
+
+**MCP & knowledge**
+- [ ] AC14: An MCP client over stdio can list and call all tools in §4.5; no tool mutates cluster state.
+- [ ] AC15: `kaio_explain_finding` returns the knowledge doc for every rule ID in §4.4 (100% coverage).
+- [ ] AC16: Local runbooks in `--knowledge-dir` are searchable and never written outside the local index directory.
+
+**Release**
+- [ ] AC17: Release artifacts include cosign signatures, SPDX SBOM, and SLSA provenance that verify with documented commands.
+- [ ] AC18: The quickstart doc runs end-to-end in CI on kind.
+
+## 7. Alternatives considered
+- Istio in MVP: high value but large surface (modes, CA, upgrades); deferred to keep depth.
+- `gitops` in MVP: doubles the delivery surface; `direct` first, `gitops` in v0.2.
+- Vector retrieval in MVP: needs an embedding model; BM25 is deterministic and air-gap friendly.
+
+## 8. Decisions & open questions
+- ~~Kyverno baseline~~ → **decided:** upstream `kyverno-policies` (Pod Security), Audit by default.
+- ~~Doctor vs Kyverno~~ → **decided:** `doctor` reads PolicyReports; KAIO does not evaluate policies itself.
+- ~~Enterprise adoption kit before v0.1~~ → **deferred:** focus on product; revisit after v0.1.
+- Open: minimum Helm/Kubernetes client library versions to vendor (decide in implementation PR).
