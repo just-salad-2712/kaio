@@ -101,6 +101,24 @@ spec:
   (read from the issuer status / `Certificate` resource, not from the Secret).
 - `default-issuer-unused` — info: no Certificate references `defaultIssuer`.
 
+### 4.5 Renewal (added 2026-12-04)
+cert-manager renews every `Certificate` automatically; KAIO makes renewal safe and visible:
+- Profile defaults for KAIO-created certificates: `duration` 90d, `renewBefore` 30d
+  (`dev`: 30d / 10d). Validation warns (`W_RENEW_BEFORE_TOO_SHORT`) when
+  `renewBefore` < 1/3 of `duration` on certificates KAIO renders.
+- Doctor `certificate-renewal-failing`: certificate past its renewal time but
+  not renewed, with the cert-manager reason as untrusted evidence.
+- Doctor `platform.control-plane-cert-expiring` (self-hosted, Tier 1): reads
+  the Kubernetes API server's serving certificate expiry from the TLS
+  handshake KAIO already performs (no extra permissions) and warns < 30 days,
+  high < 7 days; links the `kubeadm certs renew` runbook. KAIO does not renew
+  control-plane certificates (requires node access).
+- `monitoring` wiring: `PrometheusRule` for certificates not renewed 7 days
+  before expiry (in addition to the expiry alert).
+- AC10: a Certificate whose issuer is broken past `renewBefore` yields
+  `certificate-renewal-failing`; AC11: an API server cert expiring in 5 days
+  (kind with a short-lived test cert) yields `control-plane-cert-expiring` high.
+
 ## 5. Security considerations
 - **Secrets:** only `*SecretRef` names are accepted; the secret rule rejects
   inline keys, tokens, TSIG secrets, AppRole secret IDs. KAIO grants itself
