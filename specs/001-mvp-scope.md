@@ -44,7 +44,7 @@ non-Kubernetes storage backends · multi-cluster.
   profile `production` may set Enforce per policy. KAIO does not fork or rewrite them.
 - Profiles: `dev`, `production` (HA replicas, PDBs, persistent storage, resource requests).
 
-### 4.2 Configuration (detailed in spec 010)
+### 4.2 Configuration (detailed in spec 100)
 ```yaml
 apiVersion: kaio.io/v1alpha1
 kind: Platform
