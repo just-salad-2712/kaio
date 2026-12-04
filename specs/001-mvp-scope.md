@@ -89,7 +89,7 @@ Initial rules (≥ 20):
 | monitoring | `target-down`, `storage-ephemeral` (production), `alertmanager-no-receivers` |
 | keda | `scaledobject-not-ready`, `trigger-query-error`, `metrics-apiserver-unavailable`, `hpa-conflict` |
 | kyverno | `policy-not-ready`, `admission-single-replica` (production), `policyreport-failures` |
-| platform | `version-incompatible`, `image-not-pinned`, `addon-drift` |
+| platform | `version-incompatible`, `image-not-pinned`, `addon-drift`, `ingress-nginx-retired` |
 | security (`--security`) | `rbac-wildcard`, `cluster-admin-binding`, `psa-not-enforced`, `privileged-container`, `default-sa-automount` |
 
 ### 4.5 MCP (stdio, read-only)
@@ -101,6 +101,8 @@ Resources: `kaio://config`, `kaio://catalog`, `kaio://findings/{id}`.
 - Embedded, versioned knowledge pack: one doc per doctor rule + one runbook per addon.
 - Local runbooks: Markdown files under `--knowledge-dir`, indexed locally, never uploaded.
 - BM25 index (`bleve`); results include source path and version.
+- Includes a manual runbook "Migrate from ingress-nginx to Gateway API" (the
+  community controller was retired in March 2026 and receives no security fixes).
 - Knowledge content is **original** KAIO writing (Apache-2.0) that links to upstream
   docs; upstream documentation is never copied into the pack (copyright).
 
@@ -156,6 +158,7 @@ Scenarios on kind under `test/eval/`; each breaks the platform, then asserts
 - [ ] AC7: Eval scenarios E1–E5 each produce exactly the expected rule ID with non-empty evidence and remediation.
 - [ ] AC8: `kaio doctor --security -o sarif` produces SARIF 2.1.0 that validates against the schema.
 - [ ] AC9: `kaio doctor --fail-on high` exits 2 when a high finding exists, else 0.
+- [ ] AC9a: On a cluster running the community ingress-nginx controller (detected by IngressClass `spec.controller: k8s.io/ingress-nginx` or controller images from `registry.k8s.io/ingress-nginx/`), `doctor` reports `platform.ingress-nginx-retired` with severity **high**, evidence listing the controller workloads and the number of Ingress objects using that class, and a link to the Gateway API migration runbook. Vendor-maintained NGINX controllers (different controller name/images) are not flagged. *(Added 2026-12-04 by maintainer override of the ADR-0010 scope freeze; the migration assistant itself is v0.3.)*
 
 **Security**
 - [ ] AC10: Running `status`, `doctor`, `plan` (client-side diff), and `mcp serve` with only `kaio-reader` succeeds; `kaio-reader` has no access to `secrets` and no write verbs (amended, see spec 200 §4.3–4.4).
