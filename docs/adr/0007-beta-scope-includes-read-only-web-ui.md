@@ -1,6 +1,6 @@
 # ADR-0007: Beta scope includes `kaio-server` and a read-only Web UI
 
-- **Status:** accepted
+- **Status:** accepted (extended by ADR-0009)
 - **Date:** 2026-12-04
 
 ## Context

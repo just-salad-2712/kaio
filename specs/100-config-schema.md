@@ -30,7 +30,7 @@ generate these files because there is no stable, documented structure.
 - Templating, variables, environment-variable interpolation, or includes
   (use your own tooling to generate the file; KAIO consumes plain YAML).
 - Multiple platforms per file / multi-cluster.
-- `gitops` delivery fields (reserved; rejected in v1alpha1 — see §4.6).
+- ~~`gitops` delivery fields~~ — *amended by ADR-0009: `delivery.mode: gitops` and `delivery.argocd` are valid; see spec 210.*
 - Storing secret values of any kind.
 - Conversion webhooks / multiple served API versions (only `v1alpha1` exists).
 
@@ -60,7 +60,7 @@ spec:
     pullSecretRef: { name: registry-pull }      # reference only; never contents
 
   delivery:
-    mode: direct                # v1alpha1: only `direct`
+    mode: direct                # direct | gitops (spec 210)
 
   addons:
     cert-manager:
@@ -147,7 +147,7 @@ The error message shows the path and line, **never the value**.
 |---|---|---|---|
 | 1. Syntax | no | YAML parses, single document | `validate` |
 | 2. Schema | no | types, enums, required, unknown fields (strict) | `validate` |
-| 3. Semantic | no | addon names, namespace collisions, versions in compat matrix, `kubernetesVersion` compat (if set), conflict rule, secret rule, `delivery.mode != direct` → `E_UNSUPPORTED` | `validate` |
+| 3. Semantic | no | addon names, namespace collisions, versions in compat matrix, `kubernetesVersion` compat (if set), conflict rule, secret rule, `delivery.mode: gitops` requires `delivery.argocd` when rendering for Argo CD (spec 210) | `validate` |
 | 4. Cluster | yes | reachability, actual k8s version, existing installs, RBAC | `plan` |
 
 ### 4.7 Errors
@@ -191,7 +191,7 @@ Initial codes: `E_YAML`, `E_SCHEMA_TYPE`, `E_SCHEMA_ENUM`, `E_SCHEMA_REQUIRED`,
 - [ ] AC6: Given `kyverno.podSecurity.mode: Enforce` and `values` setting the Helm key controlled by it, when validating, then it exits 1 with `E_VALUES_CONFLICT` naming both paths.
 - [ ] AC7: Given two addons with the same `namespace`, when validating, then `E_NAMESPACE_CONFLICT`.
 - [ ] AC8: Given a `version` not in the compat matrix, or `kubernetesVersion` outside the supported range, when validating, then `E_VERSION_UNSUPPORTED` / `E_K8S_INCOMPATIBLE`.
-- [ ] AC9: Given `delivery.mode: gitops`, when validating, then `E_UNSUPPORTED` with a hint that it arrives in v0.2.
+- [ ] AC9 *(amended by ADR-0009)*: Given `delivery.mode: gitops` with a valid `delivery.argocd` block, validation passes; given an unknown mode, `E_SCHEMA_ENUM`.
 - [ ] AC10: Given the same input, `kaio validate --effective -o yaml` produces byte-identical output across runs and platforms, applying the §4.3 precedence (table-driven tests per layer).
 - [ ] AC11: `kaio init --profile dev` and `--profile production` each produce a file that passes AC1.
 - [ ] AC12: CI fails when `schemas/v1alpha1/platform.json` differs from the schema generated from `api/v1alpha1`.
