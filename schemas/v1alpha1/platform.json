@@ -1,0 +1,613 @@
+{
+  "$defs": {
+    "Addons": {
+      "additionalProperties": false,
+      "description": "Addons holds the per-addon configuration. Keys are addon names.",
+      "properties": {
+        "cert-manager": {
+          "$ref": "#/$defs/CertManagerAddon"
+        },
+        "keda": {
+          "$ref": "#/$defs/KEDAAddon"
+        },
+        "kyverno": {
+          "$ref": "#/$defs/KyvernoAddon"
+        },
+        "monitoring": {
+          "$ref": "#/$defs/MonitoringAddon"
+        }
+      },
+      "type": "object"
+    },
+    "ArgoCDSpec": {
+      "additionalProperties": false,
+      "description": "ArgoCDSpec configures `kaio render --format argocd` (spec 210 §4.1).",
+      "properties": {
+        "destination": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "an https:// URL without credentials",
+              "maxLength": 2048,
+              "pattern": "^https://[^\\s/@]+(/\\S*)?$"
+            }
+          ],
+          "description": "Destination is the target cluster API URL (default in-cluster).",
+          "type": "string"
+        },
+        "namespace": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a DNS-1123 label (lowercase alphanumerics and '-', max 63 chars)",
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+            }
+          ],
+          "description": "Namespace where Application objects live (default argocd).",
+          "type": "string"
+        },
+        "path": {
+          "description": "Path inside RepoURL where the output is committed.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "project": {
+          "description": "Project is the Argo CD AppProject (default \"default\").",
+          "type": "string"
+        },
+        "repoURL": {
+          "description": "RepoURL is the Git repository holding the rendered output.",
+          "maxLength": 2048,
+          "minLength": 1,
+          "pattern": "^https://[^\\s/@]+(/\\S*)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repoURL",
+        "path"
+      ],
+      "type": "object"
+    },
+    "AuditSpec": {
+      "additionalProperties": false,
+      "description": "AuditSpec configures the audit sink.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "sink": {
+          "enum": [
+            "stdout",
+            "file"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "CertManagerAddon": {
+      "additionalProperties": false,
+      "description": "CertManagerAddon configures cert-manager.",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "namespace": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a DNS-1123 label (lowercase alphanumerics and '-', max 63 chars)",
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+            }
+          ],
+          "type": "string"
+        },
+        "values": {
+          "description": "Helm values (escape hatch); see spec 100 §4.4.",
+          "type": "object"
+        },
+        "valuesFiles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ClusterSpec": {
+      "additionalProperties": false,
+      "description": "ClusterSpec selects the target cluster.",
+      "properties": {
+        "context": {
+          "description": "Context is the kubeconfig context; default is the current context.",
+          "type": "string"
+        },
+        "kubernetesVersion": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a Kubernetes minor version such as \"1.36\"",
+              "maxLength": 8,
+              "pattern": "^1\\.[0-9]{1,3}$"
+            }
+          ],
+          "description": "KubernetesVersion (\"1.36\") enables offline compat checks in validate.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "DeliverySpec": {
+      "additionalProperties": false,
+      "description": "DeliverySpec configures delivery.",
+      "properties": {
+        "argocd": {
+          "$ref": "#/$defs/ArgoCDSpec"
+        },
+        "mode": {
+          "enum": [
+            "direct",
+            "gitops"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "KEDAAddon": {
+      "additionalProperties": false,
+      "description": "KEDAAddon configures KEDA.",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "namespace": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a DNS-1123 label (lowercase alphanumerics and '-', max 63 chars)",
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+            }
+          ],
+          "type": "string"
+        },
+        "values": {
+          "description": "Helm values (escape hatch); see spec 100 §4.4.",
+          "type": "object"
+        },
+        "valuesFiles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "KnowledgeSpec": {
+      "additionalProperties": false,
+      "description": "KnowledgeSpec configures local knowledge sources.",
+      "properties": {
+        "dirs": {
+          "description": "Dirs are local runbook directories, relative to the config file.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "KyvernoAddon": {
+      "additionalProperties": false,
+      "description": "KyvernoAddon configures Kyverno and its Pod Security policies.",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "namespace": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a DNS-1123 label (lowercase alphanumerics and '-', max 63 chars)",
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+            }
+          ],
+          "type": "string"
+        },
+        "podSecurity": {
+          "$ref": "#/$defs/PodSecuritySpec"
+        },
+        "values": {
+          "description": "Helm values (escape hatch); see spec 100 §4.4.",
+          "type": "object"
+        },
+        "valuesFiles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "MonitoringAddon": {
+      "additionalProperties": false,
+      "description": "MonitoringAddon configures kube-prometheus-stack.",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "namespace": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a DNS-1123 label (lowercase alphanumerics and '-', max 63 chars)",
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+            }
+          ],
+          "type": "string"
+        },
+        "retention": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a duration such as 15d or 48h",
+              "maxLength": 32,
+              "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"
+            }
+          ],
+          "type": "string"
+        },
+        "storage": {
+          "$ref": "#/$defs/StorageSpec"
+        },
+        "values": {
+          "description": "Helm values (escape hatch); see spec 100 §4.4.",
+          "type": "object"
+        },
+        "valuesFiles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "OIDCSpec": {
+      "additionalProperties": false,
+      "description": "OIDCSpec configures OIDC login. The client secret is only referenced.",
+      "properties": {
+        "allowedGroups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "clientID": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "clientSecretRef": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "issuerURL": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "pattern": "^https://[^\\s/@]+(/\\S*)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "issuerURL",
+        "clientID"
+      ],
+      "type": "object"
+    },
+    "ObjectMeta": {
+      "additionalProperties": false,
+      "description": "ObjectMeta identifies the platform.",
+      "properties": {
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Labels are free-form key/value pairs.",
+          "type": "object"
+        },
+        "name": {
+          "description": "Name of the platform, a DNS-1123 label.",
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "ObjectRef": {
+      "additionalProperties": false,
+      "description": "ObjectRef references an in-cluster object by name. It never carries contents.",
+      "properties": {
+        "name": {
+          "maxLength": 253,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "PlatformSpec": {
+      "additionalProperties": false,
+      "description": "PlatformSpec is the desired addon platform.",
+      "properties": {
+        "addons": {
+          "$ref": "#/$defs/Addons"
+        },
+        "audit": {
+          "$ref": "#/$defs/AuditSpec"
+        },
+        "cluster": {
+          "$ref": "#/$defs/ClusterSpec"
+        },
+        "delivery": {
+          "$ref": "#/$defs/DeliverySpec"
+        },
+        "knowledge": {
+          "$ref": "#/$defs/KnowledgeSpec"
+        },
+        "profile": {
+          "enum": [
+            "dev",
+            "production"
+          ],
+          "type": "string"
+        },
+        "registry": {
+          "$ref": "#/$defs/RegistrySpec"
+        },
+        "server": {
+          "$ref": "#/$defs/ServerSpec"
+        }
+      },
+      "type": "object"
+    },
+    "PodSecuritySpec": {
+      "additionalProperties": false,
+      "description": "PodSecuritySpec selects the upstream Pod Security policy set.",
+      "properties": {
+        "level": {
+          "enum": [
+            "baseline",
+            "restricted",
+            "none"
+          ],
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "Audit",
+            "Enforce"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "RegistrySpec": {
+      "additionalProperties": false,
+      "description": "RegistrySpec configures image and chart mirrors for air-gapped clusters.",
+      "properties": {
+        "chartMirror": {
+          "type": "string"
+        },
+        "imageMirror": {
+          "type": "string"
+        },
+        "pullSecretRef": {
+          "$ref": "#/$defs/ObjectRef"
+        }
+      },
+      "type": "object"
+    },
+    "ServerAuth": {
+      "additionalProperties": false,
+      "description": "ServerAuth configures authentication.",
+      "properties": {
+        "mode": {
+          "enum": [
+            "oidc",
+            "kubernetes"
+          ],
+          "type": "string"
+        },
+        "oidc": {
+          "$ref": "#/$defs/OIDCSpec"
+        }
+      },
+      "type": "object"
+    },
+    "ServerIngress": {
+      "additionalProperties": false,
+      "description": "ServerIngress optionally exposes the server through an Ingress.",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "host": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a DNS-1123 subdomain",
+              "maxLength": 253,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+            }
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ServerSpec": {
+      "additionalProperties": false,
+      "description": "ServerSpec configures the built-in kaio-server component (spec 500 §4.1).",
+      "properties": {
+        "auth": {
+          "$ref": "#/$defs/ServerAuth"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "ingress": {
+          "$ref": "#/$defs/ServerIngress"
+        },
+        "replicas": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "scanInterval": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a duration such as 15d or 48h",
+              "maxLength": 32,
+              "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"
+            }
+          ],
+          "type": "string"
+        },
+        "tls": {
+          "$ref": "#/$defs/ServerTLS"
+        }
+      },
+      "type": "object"
+    },
+    "ServerTLS": {
+      "additionalProperties": false,
+      "description": "ServerTLS selects how the server certificate is obtained.",
+      "properties": {
+        "certManager": {
+          "description": "CertManager issues the certificate via cert-manager (wiring).",
+          "type": "boolean"
+        },
+        "secretName": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a DNS-1123 subdomain",
+              "maxLength": 253,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+            }
+          ],
+          "description": "SecretName references an existing TLS Secret (reference only).",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "StorageSpec": {
+      "additionalProperties": false,
+      "description": "StorageSpec configures persistent storage.",
+      "properties": {
+        "size": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a quantity such as 50Gi",
+              "maxLength": 32,
+              "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$"
+            }
+          ],
+          "type": "string"
+        },
+        "storageClassName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://raw.githubusercontent.com/just-salad-2712/kaio/main/schemas/v1alpha1/platform.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Platform is the root object of a kaio.yaml file.",
+  "properties": {
+    "apiVersion": {
+      "enum": [
+        "kaio.io/v1alpha1"
+      ],
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "Platform"
+      ],
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/ObjectMeta"
+    },
+    "spec": {
+      "$ref": "#/$defs/PlatformSpec"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "KAIO Platform (kaio.io/v1alpha1)",
+  "type": "object"
+}

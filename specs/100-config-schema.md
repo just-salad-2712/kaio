@@ -1,7 +1,7 @@
 ---
 spec: 100
 title: "`kaio.yaml` configuration schema (v1alpha1)"
-status: accepted
+status: implemented
 authors: ["@just-salad-2712"]
 created: 2026-12-04
 related: [spec-001, ADR-0005, ADR-0006]
@@ -200,20 +200,20 @@ Initial codes: `E_YAML`, `E_SCHEMA_TYPE`, `E_SCHEMA_ENUM`, `E_SCHEMA_REQUIRED`,
   hash of the effective config.
 
 ## 6. Acceptance Criteria
-- [ ] AC1: Given the example in §4.1, when `kaio validate` runs without any kubeconfig, then it exits 0.
-- [ ] AC2: Given an unknown field `spec.addons.keda.replicaz`, when validating, then it exits 1 with `E_UNKNOWN_FIELD`, the JSONPath, and the correct line/column.
-- [ ] AC3: Given a file with three independent errors, when validating, then all three are reported in one run.
-- [ ] AC4: Given `values: {adminPassword: "hunter2"}` (or a token matching the gitleaks rules), when validating, then it exits 1 with `E_SECRET_IN_CONFIG` and the output (all formats) does not contain the value.
-- [ ] AC5: Given `pullSecretRef: {name: registry-pull}` or a key ending in `SecretRef`, when validating, then no secret error is raised.
-- [ ] AC6: Given `kyverno.podSecurity.mode: Enforce` and `values` setting the Helm key controlled by it, when validating, then it exits 1 with `E_VALUES_CONFLICT` naming both paths.
-- [ ] AC7: Given two addons with the same `namespace`, when validating, then `E_NAMESPACE_CONFLICT`.
-- [ ] AC8: Given a `version` not in the compat matrix, or `kubernetesVersion` outside the supported range, when validating, then `E_VERSION_UNSUPPORTED` / `E_K8S_INCOMPATIBLE`.
-- [ ] AC9 *(amended by ADR-0009)*: Given `delivery.mode: gitops` with a valid `delivery.argocd` block, validation passes; given an unknown mode, `E_SCHEMA_ENUM`.
-- [ ] AC10: Given the same input, `kaio validate --effective -o yaml` produces byte-identical output across runs and platforms, applying the §4.3 precedence (table-driven tests per layer).
-- [ ] AC11: `kaio init --profile dev` and `--profile production` each produce a file that passes AC1.
-- [ ] AC12: CI fails when `schemas/v1alpha1/platform.json` differs from the schema generated from `api/v1alpha1`.
-- [ ] AC13: Given `valuesFiles: ["../../etc/passwd"]`, when validating without `--allow-external-paths`, then it exits 1 and the file is not read.
-- [ ] AC14: `kaio validate -o json` output validates against a published error schema.
+- [x] AC1: Given the example in §4.1, when `kaio validate` runs without any kubeconfig, then it exits 0.
+- [x] AC2: Given an unknown field `spec.addons.keda.replicaz`, when validating, then it exits 1 with `E_UNKNOWN_FIELD`, the JSONPath, and the correct line/column.
+- [x] AC3: Given a file with three independent errors, when validating, then all three are reported in one run.
+- [x] AC4: Given `values: {adminPassword: "hunter2"}` (or a token matching the gitleaks rules), when validating, then it exits 1 with `E_SECRET_IN_CONFIG` and the output (all formats) does not contain the value.
+- [x] AC5: Given `pullSecretRef: {name: registry-pull}` or a key ending in `SecretRef`, when validating, then no secret error is raised.
+- [x] AC6: Given `kyverno.podSecurity.mode: Enforce` and `values` setting the Helm key controlled by it, when validating, then it exits 1 with `E_VALUES_CONFLICT` naming both paths.
+- [x] AC7: Given two addons with the same `namespace`, when validating, then `E_NAMESPACE_CONFLICT`.
+- [x] AC8: Given a `version` not in the compat matrix, or `kubernetesVersion` outside the supported range, when validating, then `E_VERSION_UNSUPPORTED` / `E_K8S_INCOMPATIBLE`.
+- [x] AC9 *(amended by ADR-0009)*: Given `delivery.mode: gitops` with a valid `delivery.argocd` block, validation passes; given an unknown mode, `E_SCHEMA_ENUM`.
+- [x] AC10: Given the same input, `kaio validate --effective -o yaml` produces byte-identical output across runs and platforms, applying the §4.3 precedence (table-driven tests per layer).
+- [x] AC11: `kaio init --profile dev` and `--profile production` each produce a file that passes AC1.
+- [x] AC12: CI fails when `schemas/v1alpha1/platform.json` differs from the schema generated from `api/v1alpha1`.
+- [x] AC13: Given `valuesFiles: ["../../etc/passwd"]`, when validating without `--allow-external-paths`, then it exits 1 and the file is not read.
+- [x] AC14: `kaio validate -o json` output validates against a published error schema.
 
 ## 7. Alternatives considered
 - **Plain Helmfile-like YAML without `apiVersion/kind`:** simpler, but no

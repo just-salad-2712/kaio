@@ -56,6 +56,10 @@ lint: $(GOLANGCI_LINT) ## Run golangci-lint (pinned version, auto-installed)
 vuln: ## Scan for known vulnerabilities (govulncheck)
 	GOTOOLCHAIN=$(GO_TOOLCHAIN) go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
+.PHONY: schema
+schema: ## Regenerate schemas/v1alpha1/platform.json from api/v1alpha1
+	go run ./hack/schemagen > schemas/v1alpha1/platform.json
+
 .PHONY: tidy-check
 tidy-check: ## Fail if go.mod/go.sum are not tidy
 	go mod tidy -diff

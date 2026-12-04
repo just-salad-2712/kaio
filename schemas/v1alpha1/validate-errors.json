@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/just-salad-2712/kaio/main/schemas/v1alpha1/validate-errors.json",
+  "title": "kaio validate -o json (spec 100 §4.7)",
+  "description": "Array of validation errors; empty when the configuration is valid. Values from the configuration are never included.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["code", "path", "line", "column", "message"],
+    "properties": {
+      "code": {
+        "type": "string",
+        "enum": [
+          "E_YAML",
+          "E_SCHEMA_TYPE",
+          "E_SCHEMA_ENUM",
+          "E_SCHEMA_REQUIRED",
+          "E_UNKNOWN_FIELD",
+          "E_UNKNOWN_ADDON",
+          "E_NAMESPACE_CONFLICT",
+          "E_VERSION_UNSUPPORTED",
+          "E_K8S_INCOMPATIBLE",
+          "E_VALUES_CONFLICT",
+          "E_SECRET_IN_CONFIG",
+          "E_UNSUPPORTED",
+          "E_FILE_NOT_FOUND",
+          "E_PATH_EXTERNAL"
+        ]
+      },
+      "file": { "type": "string", "description": "File the error is in (kaio.yaml or a values file)." },
+      "path": { "type": "string", "description": "Dotted path, e.g. spec.addons.kyverno.podSecurity.mode; empty for file-level errors." },
+      "line": { "type": "integer", "minimum": 0, "description": "1-based line; 0 when unknown." },
+      "column": { "type": "integer", "minimum": 0, "description": "1-based column; 0 when unknown." },
+      "message": { "type": "string", "minLength": 1 },
+      "hint": { "type": "string" }
+    }
+  }
+}

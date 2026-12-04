@@ -28,6 +28,13 @@ const (
 	EPathExternal       Code = "E_PATH_EXTERNAL"
 )
 
+// AllCodes lists every code, for documentation and the published error schema.
+var AllCodes = []Code{
+	EYAML, ESchemaType, ESchemaEnum, ESchemaRequired, EUnknownField, EUnknownAddon,
+	ENamespaceConflict, EVersionUnsupported, EK8sIncompatible, EValuesConflict,
+	ESecretInConfig, EUnsupported, EFileNotFound, EPathExternal,
+}
+
 // Diagnostic is one validation error. It never contains configuration
 // values that could be secret.
 type Diagnostic struct {
