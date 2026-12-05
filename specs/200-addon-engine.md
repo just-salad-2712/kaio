@@ -55,6 +55,12 @@ type Addon interface {
 
 - `ReadClient` exposes only get/list/watch and **refuses `Secret`** at the
   client layer. Addons never receive a write-capable client.
+- **Cluster facts:** `RenderInput.Facts` carries read-only observations made
+  before render by the caller (today: CSIDrivers not installed by KAIO for the
+  platform, spec 230 AC8). Render stays pure: the same config and facts give
+  the same output. Offline renders (`kaio render`, golden tests) pass no facts.
+  An addon that changes its output because of a fact explains it with
+  `Noter.Notes`; notes appear in the plan.
 - Built-in addons register in `internal/addons/registry`; names are unique;
   registration validates the whole graph (cycles, unknown dependencies).
 

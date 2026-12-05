@@ -56,6 +56,7 @@ type Addon struct{ base.Addon }
 var (
 	_ addon.Addon      = Addon{}
 	_ addon.EarlyWirer = Addon{}
+	_ addon.Noter      = Addon{}
 )
 
 // New returns the storage addon.
@@ -70,7 +71,9 @@ func (a Addon) Render(_ context.Context, in addon.RenderInput) ([]addon.HelmRele
 	var want []string
 	switch s.EffectiveProvider() {
 	case v1alpha1.StorageAWSEBS:
-		want = append(want, chartEBS)
+		if !foreignEBS(in) {
+			want = append(want, chartEBS)
+		}
 	case v1alpha1.StorageLocalPath:
 		want = append(want, chartLocalPath)
 	}
@@ -88,6 +91,22 @@ func (a Addon) Render(_ context.Context, in addon.RenderInput) ([]addon.HelmRele
 		out = append(out, addon.HelmRelease{Name: "kaio-" + name, Namespace: in.Namespace, Chart: c, Values: maps.Clone(orEmpty(vals))})
 	}
 	return out, nil
+}
+
+// foreignEBS reports whether the EBS CSI driver is already installed by
+// someone else, e.g. as the EKS managed add-on: KAIO then installs no
+// second copy and manages StorageClasses only (spec 230 §4.1, AC8).
+func foreignEBS(in addon.RenderInput) bool {
+	return spec(in.Config).EffectiveProvider() == v1alpha1.StorageAWSEBS && in.Facts.HasForeignCSIDriver(EBSProvisioner)
+}
+
+// Notes implements addon.Noter.
+func (a Addon) Notes(_ context.Context, in addon.RenderInput) []string {
+	if foreignEBS(in) {
+		return []string{"CSIDriver " + EBSProvisioner + " is installed outside KAIO (e.g. the EKS managed add-on); " +
+			"KAIO does not install aws-ebs-csi-driver and manages StorageClasses only"}
+	}
+	return nil
 }
 
 // EarlyWiring implements addon.EarlyWirer: the managed StorageClasses must

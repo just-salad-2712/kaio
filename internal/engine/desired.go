@@ -50,6 +50,8 @@ type DesiredAddon struct {
 	Version   string           `json:"version"`
 	Namespace string           `json:"namespace"`
 	Releases  []DesiredRelease `json:"releases"`
+	// Notes explain render decisions taken from cluster facts.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // DesiredRelease is a Helm release with the hash of its inputs (chart
@@ -59,9 +61,10 @@ type DesiredRelease struct {
 	Hash string `json:"hash"`
 }
 
-// Render computes the desired platform from a validated configuration.
+// Render computes the desired platform from a validated configuration and
+// the cluster facts gathered by the caller (zero for offline renders).
 // It is pure: no cluster or network access (spec 200 AC4).
-func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform, eff *config.Effective) (*Desired, error) {
+func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform, eff *config.Effective, facts addon.ClusterFacts) (*Desired, error) {
 	var enabled []string
 	on := map[string]bool{}
 	namespaces := map[string]string{}
@@ -85,7 +88,7 @@ func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform,
 	for _, name := range order {
 		a, _ := reg.Get(name)
 		ea := eff.Spec.Addons[name]
-		in := addon.RenderInput{Config: cfg, Platform: d.Platform, Namespace: ea.Namespace, Values: ea.Values}
+		in := addon.RenderInput{Config: cfg, Platform: d.Platform, Namespace: ea.Namespace, Values: ea.Values, Facts: facts}
 		for _, c := range ea.Charts {
 			in.Charts = append(in.Charts, addon.ChartRef{Name: c.Name, Repo: c.Repo, Version: c.Version, Digest: c.Digest})
 		}
@@ -94,6 +97,9 @@ func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform,
 			return nil, fmt.Errorf("render %s: %w", name, err)
 		}
 		da := DesiredAddon{Name: name, Version: ea.Version, Namespace: ea.Namespace}
+		if n, ok := a.(addon.Noter); ok {
+			da.Notes = n.Notes(ctx, in)
+		}
 		pins := imagePins(ea.Images, mirrors.ImageMirror)
 		for _, r := range rels {
 			r.Images = pins

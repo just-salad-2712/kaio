@@ -154,3 +154,31 @@ func TestWiringLimitPolicyAndAlerts(t *testing.T) {
 		t.Errorf("wiring = %d objects", len(objs))
 	}
 }
+
+// 230-AC8 (unit): with a foreign ebs.csi.aws.com CSIDriver, KAIO installs no
+// second driver, explains why, and still renders its classes.
+func TestForeignEBSDriver(t *testing.T) {
+	t.Parallel()
+	p := platform(v1alpha1.ProfileProduction, &v1alpha1.StorageAddon{
+		Provider:  v1alpha1.StorageAWSEBS,
+		AWSEBS:    &v1alpha1.AWSEBSSpec{ServiceAccountRoleARN: "arn:aws:iam::111122223333:role/ebs-csi"},
+		Classes:   []v1alpha1.StorageClassSpec{{Name: "gp3"}},
+		Autoscale: &v1alpha1.AutoscaleSpec{Enabled: ptr(true), MaxSize: "1Ti", Classes: []string{"gp3"}},
+	})
+	in := addon.RenderInput{Config: p, Charts: charts, Facts: addon.ClusterFacts{ForeignCSIDrivers: []string{EBSProvisioner}}}
+	rels, err := New().Render(context.Background(), in)
+	if err != nil || len(rels) != 1 || rels[0].Name != "kaio-pvc-autoresizer" {
+		t.Fatalf("Render = %v, %v", rels, err)
+	}
+	if n := New().Notes(context.Background(), in); len(n) != 1 || !strings.Contains(n[0], "manages StorageClasses only") {
+		t.Fatalf("Notes = %v", n)
+	}
+	if objs, _ := New().EarlyWiring(context.Background(), wiringIn(p, true)); len(objs) != 1 {
+		t.Fatalf("classes = %d", len(objs))
+	}
+	// Another foreign driver changes nothing; neither does local-path.
+	in.Facts.ForeignCSIDrivers = []string{"rancher.io/local-path"}
+	if rels, _ := New().Render(context.Background(), in); len(rels) != 2 || New().Notes(context.Background(), in) != nil {
+		t.Fatalf("unrelated foreign driver: %v", rels)
+	}
+}

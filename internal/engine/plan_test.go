@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/just-salad-2712/kaio/internal/config"
+	"github.com/just-salad-2712/kaio/pkg/addon"
 )
 
 func render(t *testing.T, yaml string) *Desired {
@@ -20,7 +21,7 @@ func render(t *testing.T, yaml string) *Desired {
 		t.Fatalf("invalid config: %v", r.Diagnostics)
 	}
 	_, reg := load(t, "spec-example.yaml")
-	d, err := Render(context.Background(), reg, r.Platform, r.Effective)
+	d, err := Render(context.Background(), reg, r.Platform, r.Effective, addon.ClusterFacts{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -135,6 +135,11 @@ func Diff(d *Desired, rec *record.Record, mode DiffMode) (*Plan, error) {
 		}
 	}
 
+	for _, a := range d.Addons {
+		for _, n := range a.Notes {
+			p.Notes = append(p.Notes, a.Name+": "+n)
+		}
+	}
 	p.Wiring = WiringChange{Action: ApplyWiring, Hash: d.WiringHash, Objects: WiringRefs(d)}
 	want := map[record.ObjectRef]bool{}
 	for _, o := range p.Wiring.Objects {

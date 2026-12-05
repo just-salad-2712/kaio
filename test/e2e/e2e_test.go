@@ -506,7 +506,17 @@ func TestAllAddons(t *testing.T) {
 		if d := time.Since(start); d > 10*time.Minute {
 			t.Fatalf("apply took %s", d)
 		}
-		out := e.mustKaio("status", "-f", on, "-o", "json")
+		// Workloads created by operators (Prometheus, Alertmanager) start
+		// after Helm's readiness wait; status reports them as they come up.
+		var out string
+		e.eventually("status Ready", func(context.Context) (bool, error) {
+			code, stdout, stderr := e.kaio("status", "-f", on, "-o", "json")
+			out = stdout
+			return code == 0, fmt.Errorf("exit %d: %s", code, stderr)
+		})
+		if d := time.Since(start); d > 10*time.Minute {
+			t.Fatalf("platform Ready after %s", d)
+		}
 		for _, a := range []string{"cert-manager", "keda", "kyverno", "monitoring", "storage"} {
 			if !strings.Contains(out, `"name": "`+a+`"`) {
 				t.Fatalf("status lacks %s", a)
@@ -785,3 +795,58 @@ func TestStorage(t *testing.T) {
 
 // busyboxImage is the helper image KAIO pins for local-path (compat matrix).
 const busyboxImage = "docker.io/library/busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec"
+
+const foreignEBSConfig = `apiVersion: kaio.io/v1alpha1
+kind: Platform
+metadata:
+  name: demo-cluster
+spec:
+  addons:
+    storage:
+      enabled: true
+      provider: aws-ebs
+      awsEBS:
+        serviceAccountRoleARN: arn:aws:iam::111122223333:role/ebs-csi
+      classes:
+        - name: kaio-e2e-gp3
+          parameters: {type: gp3}
+`
+
+// TestStorageForeignEBS: with an EBS CSI driver installed outside KAIO (the
+// EKS managed add-on, simulated by its CSIDriver object), KAIO installs no
+// second driver and still manages its classes (230-AC8).
+func TestStorageForeignEBS(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	cfg := e.writeConfig("foreign-ebs.yaml", foreignEBSConfig)
+	attach := true
+	driver := &storagev1.CSIDriver{
+		ObjectMeta: metav1.ObjectMeta{Name: "ebs.csi.aws.com", Labels: map[string]string{"app.kubernetes.io/managed-by": "EKS"}},
+		Spec:       storagev1.CSIDriverSpec{AttachRequired: &attach},
+	}
+	if err := e.c.Create(ctx, driver); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.c.Delete(ctx, driver) })
+
+	out := e.mustKaio("plan", "-f", cfg)
+	if strings.Contains(out, "kaio-aws-ebs-csi-driver") || !strings.Contains(out, "manages StorageClasses only") {
+		t.Fatalf("plan does not skip the foreign driver:\n%s", out)
+	}
+	e.mustKaio("apply", "-f", cfg)
+	sc := &storagev1.StorageClass{}
+	e.resourceVersion(sc, "", "kaio-e2e-gp3")
+	if sc.Provisioner != "ebs.csi.aws.com" || sc.Parameters["encrypted"] != "true" {
+		t.Fatalf("StorageClass: provisioner %s, parameters %v", sc.Provisioner, sc.Parameters)
+	}
+	if e.exists(&appsv1.Deployment{}, "kaio-storage", "ebs-csi-controller") {
+		t.Fatal("KAIO installed a second EBS CSI driver")
+	}
+	if rv := e.resourceVersion(&storagev1.CSIDriver{}, "", "ebs.csi.aws.com"); rv != driver.ResourceVersion {
+		t.Fatalf("foreign CSIDriver changed: %s → %s", driver.ResourceVersion, rv)
+	}
+	e.mustKaio("uninstall", "-f", cfg, "--yes")
+	if !e.exists(&storagev1.CSIDriver{}, "", "ebs.csi.aws.com") {
+		t.Fatal("uninstall removed the foreign CSIDriver")
+	}
+}
