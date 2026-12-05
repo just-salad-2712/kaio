@@ -13,15 +13,15 @@ import (
 )
 
 const (
-	storageAddon       = "storage"
-	annotationDefault  = "storageclass.kubernetes.io/is-default-class"
-	annotationLimit    = "resize.topolvm.io/storage_limit"
-	ebsProvisioner     = "ebs.csi.aws.com"
-	labelZone          = "topology.kubernetes.io/zone"
-	pvcPendingWait     = 5 * time.Minute
-	pvReleasedWait     = 24 * time.Hour
-	terminatingWait    = 10 * time.Minute
-	attachmentWait     = 10 * time.Minute
+	storageAddon      = "storage"
+	annotationDefault = "storageclass.kubernetes.io/is-default-class"
+	annotationLimit   = "resize.topolvm.io/storage_limit"
+	ebsProvisioner    = "ebs.csi.aws.com"
+	labelZone         = "topology.kubernetes.io/zone"
+	pvcPendingWait    = 5 * time.Minute
+	pvReleasedWait    = 24 * time.Hour
+	terminatingWait   = 10 * time.Minute
+	attachmentWait    = 10 * time.Minute
 )
 
 // Thresholds of the storage rules: spec 230 §4.3.
