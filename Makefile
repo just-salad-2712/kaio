@@ -34,6 +34,10 @@ build: ## Build bin/kaio (reproducible, CGO disabled)
 test: ## Run unit tests with the race detector
 	go test -race -count=1 ./...
 
+.PHONY: e2e
+e2e: build ## Run the e2e suite against the current kube context (use a disposable kind cluster!)
+	KAIO_BIN=$(CURDIR)/$(BIN_DIR)/kaio go test -tags e2e -count=1 -timeout 30m -v ./test/e2e/...
+
 .PHONY: cover
 cover: ## Run tests with coverage report
 	go test -race -count=1 -coverprofile=coverage.out ./...
