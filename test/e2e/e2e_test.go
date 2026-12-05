@@ -24,7 +24,6 @@ import (
 	release "helm.sh/helm/v4/pkg/release/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	authenticationv1 "k8s.io/api/authentication/v1"
-	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -271,14 +270,13 @@ func TestLifecycle(t *testing.T) {
 	step("second apply changes nothing (001-AC2, 200-AC6)", func(t *testing.T) {
 		recRV := e.resourceVersion(&corev1.ConfigMap{}, systemNS, recordName)
 		depRV := e.resourceVersion(&appsv1.Deployment{}, "cert-manager", "kaio-cert-manager")
-		leaseRV := e.resourceVersion(&coordinationv1.Lease{}, systemNS, "kaio-apply-lock")
 		revision := e.certManagerRelease().Version
-		if out := e.mustKaio("apply", "-f", v1); !strings.Contains(out, "No changes.") {
+		// No "started" audit event: the apply lock (a Lease write) was not taken.
+		if out := e.mustKaio("apply", "-f", v1); !strings.Contains(out, "No changes.") || strings.Contains(out, `"result":"started"`) {
 			t.Fatal("second apply was not empty")
 		}
 		if e.resourceVersion(&corev1.ConfigMap{}, systemNS, recordName) != recRV ||
 			e.resourceVersion(&appsv1.Deployment{}, "cert-manager", "kaio-cert-manager") != depRV ||
-			e.resourceVersion(&coordinationv1.Lease{}, systemNS, "kaio-apply-lock") != leaseRV ||
 			e.certManagerRelease().Version != revision {
 			t.Fatal("second apply wrote to the cluster")
 		}
