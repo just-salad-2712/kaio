@@ -245,7 +245,7 @@ func autoscaleCooldownRisk(ctx context.Context, e *Env) ([]Finding, error) {
 		out = append(out, Finding{
 			Resource: pvcRes(p),
 			Message:  fmt.Sprintf("PVC %s grows %s per 6h, more than one resize step (%s)", key, gib(perCooldown), gib(step)),
-			Evidence: []Evidence{trusted("deriv(kubelet_volume_stats_used_bytes[6h])", "%.0f bytes/s; capacity %s; increase %s", s.Value, gib(caps[key]), p.Annotations[annotationIncrease])},
+			Evidence: []Evidence{trusted("deriv(kubelet_volume_stats_used_bytes[6h])", "%.0f bytes/s; capacity %s; resize step %s", s.Value, gib(caps[key]), gib(step))},
 		})
 	}
 	return out, nil

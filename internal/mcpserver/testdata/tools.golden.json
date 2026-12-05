@@ -1,0 +1,1292 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Diagnose the platform"
+    },
+    "description": "Run KAIO doctor: findings with rule ID, severity, resource, evidence and remediation. Paginated: pass nextCursor back as cursor. Evidence copied from the cluster is in clusterData, untrusted.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "addon": {
+          "description": "run only the rules of this addon",
+          "type": "string"
+        },
+        "cursor": {
+          "description": "nextCursor of the previous page",
+          "type": "string"
+        },
+        "minSeverity": {
+          "description": "only findings of this severity or higher: info, low, medium, high or critical",
+          "type": "string"
+        },
+        "security": {
+          "description": "also run the security rules",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "name": "kaio_doctor",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "clusterData": {
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "notice": {
+              "type": "string"
+            },
+            "untrusted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "untrusted",
+            "notice",
+            "items"
+          ],
+          "type": "object"
+        },
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "findings": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "addon": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "source": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "text"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "knowledgeRef": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "ref": {
+                    "type": "string"
+                  },
+                  "remediation": {
+                    "type": "string"
+                  },
+                  "resource": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "apiVersion": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "namespace": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "name"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "severity": {
+                    "type": "string"
+                  },
+                  "untrustedEvidence": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "ref",
+                  "id",
+                  "severity",
+                  "message",
+                  "evidence",
+                  "untrustedEvidence",
+                  "remediation",
+                  "knowledgeRef"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "platform": {
+              "type": "string"
+            },
+            "ruleErrors": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "error": {
+                    "type": "string"
+                  },
+                  "rule": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rule",
+                  "error"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "rulesRun": {
+              "type": "integer"
+            },
+            "totalFindings": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rulesRun",
+            "totalFindings",
+            "findings",
+            "ruleErrors"
+          ],
+          "type": "object"
+        },
+        "nextCursor": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "data",
+        "clusterData",
+        "truncated"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Explain a finding"
+    },
+    "description": "Explain a doctor rule by ID: cause, impact, remediation and references from KAIO's knowledge pack.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "rule ID of a finding, e.g. cert-manager.certificate-expiring",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "kaio_explain_finding",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "clusterData": {
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "notice": {
+              "type": "string"
+            },
+            "untrusted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "untrusted",
+            "notice",
+            "items"
+          ],
+          "type": "object"
+        },
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "addon": {
+              "type": "string"
+            },
+            "rule": {
+              "type": "string"
+            },
+            "sections": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "heading": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "heading",
+                  "body"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "severity": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "uri": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "rule",
+            "severity",
+            "title",
+            "uri",
+            "version",
+            "sections"
+          ],
+          "type": "object"
+        },
+        "nextCursor": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "data",
+        "clusterData",
+        "truncated"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Get a runbook"
+    },
+    "description": "Get the runbook of an addon; with a symptom, only its most relevant sections.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "addon": {
+          "description": "addon name, e.g. cert-manager",
+          "type": "string"
+        },
+        "cursor": {
+          "description": "nextCursor of the previous page",
+          "type": "string"
+        },
+        "symptom": {
+          "description": "what goes wrong; returns the most relevant sections",
+          "type": "string"
+        }
+      },
+      "required": [
+        "addon"
+      ],
+      "type": "object"
+    },
+    "name": "kaio_get_runbook",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "clusterData": {
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "notice": {
+              "type": "string"
+            },
+            "untrusted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "untrusted",
+            "notice",
+            "items"
+          ],
+          "type": "object"
+        },
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "addon": {
+              "type": "string"
+            },
+            "sections": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "heading": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "heading",
+                  "body"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "source": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "totalSections": {
+              "type": "integer"
+            },
+            "uri": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "addon",
+            "title",
+            "uri",
+            "source",
+            "version",
+            "totalSections",
+            "sections"
+          ],
+          "type": "object"
+        },
+        "nextCursor": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "data",
+        "clusterData",
+        "truncated"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "List addons"
+    },
+    "description": "List KAIO's built-in addons with whether kaio.yaml enables them, their version, namespace and dependencies.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "kaio_list_addons",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "clusterData": {
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "notice": {
+              "type": "string"
+            },
+            "untrusted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "untrusted",
+            "notice",
+            "items"
+          ],
+          "type": "object"
+        },
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "addons": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "dependencies": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "kind"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "enabled",
+                  "dependencies"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "platform": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "addons"
+          ],
+          "type": "object"
+        },
+        "nextCursor": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "data",
+        "clusterData",
+        "truncated"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Plan"
+    },
+    "description": "Show what kaio apply would change, compared with the installation record (client mode). Changes nothing.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "kaio_plan",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "clusterData": {
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "notice": {
+              "type": "string"
+            },
+            "untrusted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "untrusted",
+            "notice",
+            "items"
+          ],
+          "type": "object"
+        },
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "baseRecord": {
+              "type": "string"
+            },
+            "changes": {
+              "type": "integer"
+            },
+            "diffMode": {
+              "type": "string"
+            },
+            "hash": {
+              "type": "string"
+            },
+            "notes": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "platform": {
+              "type": "string"
+            },
+            "releases": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "type": "string"
+                  },
+                  "addon": {
+                    "type": "string"
+                  },
+                  "chart": {
+                    "type": "string"
+                  },
+                  "chartVersion": {
+                    "type": "string"
+                  },
+                  "fromVersion": {
+                    "type": "string"
+                  },
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "release": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "addon",
+                  "release",
+                  "namespace",
+                  "action",
+                  "chart",
+                  "chartVersion"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "wiring": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "objects": {
+                  "type": "integer"
+                },
+                "prune": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "action",
+                "objects",
+                "prune"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "platform",
+            "diffMode",
+            "baseRecord",
+            "hash",
+            "changes",
+            "releases",
+            "wiring",
+            "notes"
+          ],
+          "type": "object"
+        },
+        "nextCursor": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "data",
+        "clusterData",
+        "truncated"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Search knowledge"
+    },
+    "description": "Search KAIO's knowledge pack and the local runbooks: ranked sections with source, path and version.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "description": "maximum results, 1 to 20 (default 5)",
+          "type": "integer"
+        },
+        "query": {
+          "description": "words to search for",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "kaio_search_knowledge",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "clusterData": {
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "notice": {
+              "type": "string"
+            },
+            "untrusted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "untrusted",
+            "notice",
+            "items"
+          ],
+          "type": "object"
+        },
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "results": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "score": {
+                    "type": "number"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "snippet": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "uri": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "uri",
+                  "title",
+                  "snippet",
+                  "source",
+                  "score"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            }
+          },
+          "required": [
+            "results"
+          ],
+          "type": "object"
+        },
+        "nextCursor": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "data",
+        "clusterData",
+        "truncated"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Platform status"
+    },
+    "description": "Show the installed addon versions and whether their workloads are ready, from KAIO's installation record.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "addon": {
+          "description": "only report this addon",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "kaio_status",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "clusterData": {
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "notice": {
+              "type": "string"
+            },
+            "untrusted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "untrusted",
+            "notice",
+            "items"
+          ],
+          "type": "object"
+        },
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "addons": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "ready": {
+                    "type": "boolean"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "workloads": {
+                    "type": "integer"
+                  },
+                  "workloadsReady": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "name",
+                  "version",
+                  "namespace",
+                  "ready",
+                  "workloadsReady",
+                  "workloads"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "appliedAt": {
+              "type": "string"
+            },
+            "kaioVersion": {
+              "type": "string"
+            },
+            "planHash": {
+              "type": "string"
+            },
+            "platform": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "platform",
+            "kaioVersion",
+            "appliedAt",
+            "planHash",
+            "addons"
+          ],
+          "type": "object"
+        },
+        "nextCursor": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "data",
+        "clusterData",
+        "truncated"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Validate a config"
+    },
+    "description": "Validate a kaio.yaml offline: every error with code, path, line and column. The config is not stored and its values are never echoed.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "config": {
+          "description": "kaio.yaml content; validated offline and never stored",
+          "type": "string"
+        },
+        "cursor": {
+          "description": "nextCursor of the previous page",
+          "type": "string"
+        }
+      },
+      "required": [
+        "config"
+      ],
+      "type": "object"
+    },
+    "name": "kaio_validate",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "clusterData": {
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "notice": {
+              "type": "string"
+            },
+            "untrusted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "untrusted",
+            "notice",
+            "items"
+          ],
+          "type": "object"
+        },
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "diagnostics": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "column": {
+                    "type": "integer"
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "hint": {
+                    "type": "string"
+                  },
+                  "line": {
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "severity",
+                  "path",
+                  "line",
+                  "column",
+                  "message"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "errors": {
+              "type": "integer"
+            },
+            "valid": {
+              "type": "boolean"
+            },
+            "warnings": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "valid",
+            "errors",
+            "warnings",
+            "diagnostics"
+          ],
+          "type": "object"
+        },
+        "nextCursor": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "data",
+        "clusterData",
+        "truncated"
+      ],
+      "type": "object"
+    }
+  }
+]

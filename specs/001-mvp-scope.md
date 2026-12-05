@@ -190,7 +190,7 @@ flag (doctor only reads, so evaluating at another time changes nothing):
 
 **MCP & knowledge**
 - [ ] AC14: An MCP client over stdio can list and call all tools in §4.5; no tool mutates cluster state.
-- [ ] AC15: `kaio_explain_finding` returns the knowledge doc for every rule ID in §4.4 (100% coverage).
+- [x] AC15: `kaio_explain_finding` returns the knowledge doc for every rule ID in §4.4 (100% coverage).
 - [x] AC16: Local runbooks in `--knowledge-dir` are searchable and never written to disk (in-memory index, ADR-0016; amended from "outside the local index directory").
 
 **Release**

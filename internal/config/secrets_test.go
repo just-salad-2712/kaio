@@ -36,14 +36,14 @@ func TestSecretValueRules(t *testing.T) {
 		t.Run(id, func(t *testing.T) {
 			t.Parallel()
 			r, ok := matchSecretValue(v)
-			if !ok || r.id != id {
-				t.Fatalf("rule = %q (matched %v), want %q", r.id, ok, id)
+			if !ok || r.ID != id {
+				t.Fatalf("rule = %q (matched %v), want %q", r.ID, ok, id)
 			}
 		})
 	}
 	for _, benign := range []string{"registry.example.com/kaio", "https://kubernetes.default.svc", "15d", "demo-cluster", "ghp_short", "oci://registry.example.com/charts", "https://nothooks.slack.com/services/" + fake("T0", 44)} {
 		if r, ok := matchSecretValue(benign); ok {
-			t.Errorf("%q matched rule %s", benign, r.id)
+			t.Errorf("%q matched rule %s", benign, r.ID)
 		}
 	}
 }

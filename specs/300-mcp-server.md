@@ -50,7 +50,9 @@ All tools are annotated `readOnlyHint: true`, `idempotentHint: true`,
 | `kaio_get_runbook` | `addon`, `symptom?` | runbook section |
 
 Resources: `kaio://config` (effective config, redacted), `kaio://catalog`,
-`kaio://findings/{id}`, `kaio://knowledge/{path}`.
+`kaio://findings/{id}` (`id` is a rule ID: that rule's current findings, in the
+`kaio_doctor` envelope), `kaio://knowledge/{+path}` (RFC 6570 reserved
+expansion, so paths such as `rules/<id>` match; amended 2026-12-05, M7b).
 Prompts (static templates): `troubleshoot-addon`, `security-review`.
 
 ### 4.2 Response envelope
@@ -66,9 +68,15 @@ Every tool returns `structuredContent` plus a text rendering of the same data:
     "items": [ { "source": "Event/keda/scaledobject-x", "text": "..." } ]
   },
   "truncated": false,
-  "nextCursor": null
+  "nextCursor": "…"
 }
 ```
+
+`nextCursor` is omitted on the last page; a cursor is opaque, bound to the
+arguments of the call that returned it, and pages through one cached doctor
+run (10 minutes), so following cursors returns every finding exactly once.
+Untrusted evidence items carry `ref`, the `ref` of the finding in `data`
+(amended 2026-12-05, M7b).
 
 - **Trusted** = produced by KAIO: rule IDs, severities, remediation and docs
   from the embedded knowledge pack, versions from the compat matrix.
@@ -83,6 +91,14 @@ Every tool returns `structuredContent` plus a text rendering of the same data:
    remove zero-width/bidi override characters.
 3. Truncate each untrusted string to 2 KiB and the whole response to 64 KiB;
    paginate with `cursor` instead of silently dropping.
+
+Implementation notes (amended 2026-12-05, M7b): untrusted strings are
+normalized and stripped *before* redaction, so a secret spelled with
+compatibility characters (e.g. full-width letters) is still caught; every
+string of every result, trusted or not, is redacted last. The rules live in
+`internal/redact`, shared with spec 100's config check. The 64 KiB bound
+covers the whole result (structured content and its text rendering, which
+repeats it), so one page of structured content is at most 24 KiB.
 4. Tool names, descriptions, and prompt templates are static strings compiled
    into the binary — never built from cluster data.
 
@@ -115,16 +131,16 @@ returned. Arguments themselves are not logged (they may contain configs).
 - **Supply chain:** official `modelcontextprotocol/go-sdk`, version pinned.
 
 ## 6. Acceptance Criteria
-- [ ] AC1: An MCP client over stdio lists exactly the tools, resources, and prompts in §4.1, each tool with the four annotations set as specified.
-- [ ] AC2: Every tool's `structuredContent` validates against its published JSON Schema (contract tests).
+- [x] AC1: An MCP client over stdio lists exactly the tools, resources, and prompts in §4.1, each tool with the four annotations set as specified.
+- [x] AC2: Every tool's `structuredContent` validates against its published JSON Schema (contract tests).
 - [ ] AC3: With canary Secret values present in the cluster (E7), no tool, resource, or log output contains them.
 - [ ] AC4: An event message containing an injection string, ANSI escapes, and bidi characters appears only under `clusterData.items[].text`, sanitized (E6).
-- [ ] AC5: A response that would exceed 64 KiB is paginated with `nextCursor`; following cursors returns all items exactly once.
+- [x] AC5: A response that would exceed 64 KiB is paginated with `nextCursor`; following cursors returns all items exactly once.
 - [ ] AC6: No tool causes a write or dry-run request to the API server (API audit log check across a full tool sweep).
-- [ ] AC7: Each call produces exactly one audit record with the fields in §4.5 and without raw arguments.
-- [ ] AC8: `kaio_validate` with a config containing a secret returns `E_SECRET_IN_CONFIG` and the secret does not appear in the response or audit record.
-- [ ] AC9: `kaio_explain_finding` returns a document for every rule ID defined in the build (coverage test).
-- [ ] AC10: Tool descriptions are byte-identical across runs and independent of cluster state (golden test).
+- [x] AC7: Each call produces exactly one audit record with the fields in §4.5 and without raw arguments.
+- [x] AC8: `kaio_validate` with a config containing a secret returns `E_SECRET_IN_CONFIG` and the secret does not appear in the response or audit record.
+- [x] AC9: `kaio_explain_finding` returns a document for every rule ID defined in the build (coverage test).
+- [x] AC10: Tool descriptions are byte-identical across runs and independent of cluster state (golden test).
 
 ## 7. Alternatives considered
 - **Generic Kubernetes MCP servers (kubectl passthrough):** broad access, no

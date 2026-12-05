@@ -13,9 +13,9 @@ import (
 	"github.com/just-salad-2712/kaio/internal/doctor"
 )
 
-func load(t *testing.T, dirs ...string) *Base {
+func load(t *testing.T) *Base {
 	t.Helper()
-	b, err := Load(Options{Version: "v0.1.0-test", Dirs: dirs})
+	b, err := Load(Options{Version: "v0.1.0-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,5 +219,22 @@ func BenchmarkLoad(b *testing.B) {
 		if _, err := Load(Options{Version: "v0"}); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestSearchDoc(t *testing.T) {
+	t.Parallel()
+	b := load(t)
+	rs := b.SearchDoc("kaio://knowledge/runbooks/keda", "certificate prometheus", 20)
+	if len(rs) == 0 {
+		t.Fatal("no sections")
+	}
+	for _, r := range rs {
+		if r.Path != "runbooks/keda" {
+			t.Errorf("result from %s", r.Path)
+		}
+	}
+	if rs := b.SearchDoc("runbooks/nope", "certificate", 5); len(rs) != 0 {
+		t.Errorf("unknown document: %v", rs)
 	}
 }

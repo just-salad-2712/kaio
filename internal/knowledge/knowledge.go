@@ -318,9 +318,19 @@ const snippetLen = 300
 // Search ranks sections by BM25 against query and returns at most limit
 // results (1..MaxResults).
 func (b *Base) Search(query string, limit int) []Result {
+	return b.search(query, limit, nil)
+}
+
+// SearchDoc ranks the sections of one document against query.
+func (b *Base) SearchDoc(path, query string, limit int) []Result {
+	path = strings.TrimPrefix(path, "kaio://knowledge/")
+	return b.search(query, limit, func(p string) bool { return p == path })
+}
+
+func (b *Base) search(query string, limit int, keep func(string) bool) []Result {
 	limit = min(max(limit, 1), MaxResults)
 	var out []Result
-	for _, h := range b.index.search(query, limit) {
+	for _, h := range b.index.search(query, limit, keep) {
 		d := b.docs[h.path]
 		s := d.Sections[h.section]
 		out = append(out, Result{

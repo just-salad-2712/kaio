@@ -91,7 +91,9 @@ func newIndex(docs map[string]Doc) *index {
 	return ix
 }
 
-func (ix *index) search(query string, limit int) []hit {
+// search returns the limit best sections; keep, when set, selects the
+// documents searched.
+func (ix *index) search(query string, limit int, keep func(path string) bool) []hit {
 	scores := map[int]float64{}
 	n := float64(len(ix.chunks))
 	seen := map[string]bool{}
@@ -107,6 +109,9 @@ func (ix *index) search(query string, limit int) []hit {
 		df := float64(len(ps))
 		idf := math.Log(1 + (n-df+0.5)/(df+0.5))
 		for _, p := range ps {
+			if keep != nil && !keep(ix.chunks[p.chunk].path) {
+				continue
+			}
 			tf := float64(p.tf)
 			norm := bm25K1 * (1 - bm25B + bm25B*float64(ix.chunks[p.chunk].length)/ix.avgLen)
 			scores[p.chunk] += idf * tf * (bm25K1 + 1) / (tf + norm)

@@ -37,7 +37,7 @@ spec:
 kaio plan     # show what will change
 kaio apply    # apply in dependency order
 kaio doctor   # health + misconfiguration checks
-kaio mcp serve --read-only
+kaio mcp serve # read-only MCP server for AI assistants (stdio)
 ```
 
 ## How this project is built

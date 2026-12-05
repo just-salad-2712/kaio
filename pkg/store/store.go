@@ -118,6 +118,14 @@ type AuditEvent struct {
 	Result      AuditResult `json:"result"`
 	Code        string      `json:"code,omitempty"`
 	KAIOVersion string      `json:"kaioVersion,omitempty"`
+	// MCP calls (spec 300 §4.5): transport, client name/version from
+	// initialize, tool (or resource/prompt) name, duration and bytes
+	// returned. Arguments are never recorded, only ArgsHash.
+	Transport  string `json:"transport,omitempty"`
+	Client     string `json:"client,omitempty"`
+	Tool       string `json:"tool,omitempty"`
+	DurationMs int64  `json:"durationMs,omitempty"`
+	Bytes      int    `json:"bytes,omitempty"`
 }
 
 // AuditSink is an append-only destination for audit records.
