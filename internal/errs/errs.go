@@ -16,6 +16,8 @@ const (
 	EArtifactDigest Code = "E_ARTIFACT_DIGEST"
 	// ELocked: another apply holds the apply lock.
 	ELocked Code = "E_LOCKED"
+	// EKAIODowngrade: the installation record was written by a newer KAIO minor.
+	EKAIODowngrade Code = "E_KAIO_DOWNGRADE"
 )
 
 // Error is an engine error with a stable code and a hint. Messages never
