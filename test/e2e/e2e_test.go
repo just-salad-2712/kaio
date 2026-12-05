@@ -506,7 +506,17 @@ func TestAllAddons(t *testing.T) {
 		if d := time.Since(start); d > 10*time.Minute {
 			t.Fatalf("apply took %s", d)
 		}
-		out := e.mustKaio("status", "-f", on, "-o", "json")
+		// Workloads created by operators (Prometheus, Alertmanager) start
+		// after Helm's readiness wait; status reports them as they come up.
+		var out string
+		e.eventually("status Ready", func(context.Context) (bool, error) {
+			code, stdout, stderr := e.kaio("status", "-f", on, "-o", "json")
+			out = stdout
+			return code == 0, fmt.Errorf("exit %d: %s", code, stderr)
+		})
+		if d := time.Since(start); d > 10*time.Minute {
+			t.Fatalf("platform Ready after %s", d)
+		}
 		for _, a := range []string{"cert-manager", "keda", "kyverno", "monitoring", "storage"} {
 			if !strings.Contains(out, `"name": "`+a+`"`) {
 				t.Fatalf("status lacks %s", a)
