@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/watch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -60,6 +61,12 @@ type ReadClient interface {
 type Addon interface {
 	// Meta returns static information. It must not depend on configuration.
 	Meta() Meta
+	// Render returns the Helm releases of the addon. Pure: no cluster or
+	// network access, deterministic for the same input (spec 200 AC4).
+	Render(ctx context.Context, in RenderInput) ([]HelmRelease, error)
+	// Wiring returns the cross-addon objects this addon owns, applied in the
+	// wiring phase with server-side apply. Pure, like Render.
+	Wiring(ctx context.Context, in WiringInput) ([]*unstructured.Unstructured, error)
 	// Dependencies returns the addons this addon depends on for cfg.
 	//
 	// With a nil cfg it returns every dependency the addon can ever
@@ -67,4 +74,38 @@ type Addon interface {
 	// cycles) at startup. For a non-nil cfg the result must be a subset
 	// of it, with the same kind per name. It must be deterministic.
 	Dependencies(cfg *v1alpha1.Platform) []Dependency
+}
+
+// ChartRef is a pinned chart artifact from the compatibility matrix.
+type ChartRef struct {
+	Name    string `json:"name"`
+	Repo    string `json:"repo"`
+	Version string `json:"version"`
+	Digest  string `json:"digest"`
+}
+
+// RenderInput is the effective configuration of one enabled addon.
+type RenderInput struct {
+	Platform  string
+	Namespace string
+	// Charts in matrix order; the first is the addon's main chart.
+	Charts []ChartRef
+	// Values are the merged Helm values (spec 100 §4.3).
+	Values map[string]any
+}
+
+// HelmRelease is one Helm release to install.
+type HelmRelease struct {
+	Name      string         `json:"name"`
+	Namespace string         `json:"namespace"`
+	Chart     ChartRef       `json:"chart"`
+	Values    map[string]any `json:"values"`
+}
+
+// WiringInput describes the whole platform for wiring decisions.
+type WiringInput struct {
+	Config *v1alpha1.Platform
+	// Enabled and Namespaces are keyed by addon name.
+	Enabled    map[string]bool
+	Namespaces map[string]string
 }

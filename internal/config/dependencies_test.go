@@ -4,13 +4,15 @@ import (
 	"testing"
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
+	"github.com/just-salad-2712/kaio/internal/addons/base"
 	"github.com/just-salad-2712/kaio/internal/addons/registry"
 	"github.com/just-salad-2712/kaio/pkg/addon"
 )
 
 type fakeAddon struct {
-	name string
-	deps []addon.Dependency
+	base.Addon // Render, Wiring
+	name       string
+	deps       []addon.Dependency
 }
 
 func (f fakeAddon) Meta() addon.Meta                                   { return addon.Meta{Name: f.name} }

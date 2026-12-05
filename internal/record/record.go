@@ -26,16 +26,29 @@ type Record struct {
 	KAIOVersion   string    `json:"kaioVersion"`
 	AppliedAt     time.Time `json:"appliedAt"`
 	PlanHash      string    `json:"planHash"`
-	Addons        []Addon   `json:"addons"`
+	// Addons in apply order.
+	Addons []Addon `json:"addons"`
+	// Wiring objects applied by KAIO (pruned when no longer desired).
+	Wiring     []ObjectRef `json:"wiring,omitempty"`
+	WiringHash string      `json:"wiringHash,omitempty"`
 }
 
 // Addon is one installed addon.
 type Addon struct {
-	Name      string  `json:"name"`
-	Version   string  `json:"version"`
-	Namespace string  `json:"namespace"`
-	Release   string  `json:"release"`
-	Charts    []Chart `json:"charts"`
+	Name      string    `json:"name"`
+	Version   string    `json:"version"`
+	Namespace string    `json:"namespace"`
+	Releases  []Release `json:"releases"`
+}
+
+// Release is one installed Helm release.
+type Release struct {
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+	Chart     Chart  `json:"chart"`
+	// Hash of the release inputs (chart digest, namespace, values); the
+	// values themselves are not recorded.
+	Hash string `json:"hash"`
 }
 
 // Chart is an installed chart artifact.
@@ -43,6 +56,14 @@ type Chart struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	Digest  string `json:"digest"`
+}
+
+// ObjectRef identifies a Kubernetes object.
+type ObjectRef struct {
+	APIVersion string `json:"apiVersion"`
+	Kind       string `json:"kind"`
+	Namespace  string `json:"namespace,omitempty"`
+	Name       string `json:"name"`
 }
 
 // Key returns the store key of the record of platform; with the Kubernetes
