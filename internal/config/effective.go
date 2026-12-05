@@ -41,7 +41,10 @@ type EffectiveAddon struct {
 	AppVersion string         `json:"appVersion,omitempty"`
 	Namespace  string         `json:"namespace"`
 	Charts     []compat.Chart `json:"charts"`
-	Values     map[string]any `json:"values"`
+	// Images are the digest pins of the matrix entry (spec 200 §4.6); not
+	// part of the printed configuration.
+	Images []compat.Image `json:"-"`
+	Values map[string]any `json:"values"`
 	// cert-manager only (spec 220): rendered as ClusterIssuers in the wiring phase.
 	DefaultIssuer string            `json:"defaultIssuer,omitempty"`
 	Issuers       []v1alpha1.Issuer `json:"issuers,omitempty"`
@@ -126,7 +129,7 @@ func computeEffective(doc *document, defs []addonDef, m *compat.Matrix) *Effecti
 		}
 		// Layer 1: compat-matrix defaults.
 		if entry, ok := m.Lookup(a.name, a.common.Version); ok {
-			ea.Version, ea.AppVersion, ea.Charts = entry.Version, entry.AppVersion, entry.Charts
+			ea.Version, ea.AppVersion, ea.Charts, ea.Images = entry.Version, entry.AppVersion, entry.Charts, entry.Images
 		}
 		// Layer 2: profile defaults.
 		if a.profile != nil {

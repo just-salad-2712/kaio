@@ -62,6 +62,9 @@ type ReleaseChange struct {
 	Action      Action         `json:"action"`
 	Chart       addon.ChartRef `json:"chart"`
 	FromVersion string         `json:"fromVersion,omitempty"`
+	// Images are the references the release deploys: by digest, under the
+	// image mirror when set (spec 001 AC5).
+	Images []string `json:"images,omitempty"`
 	// Hash of the desired inputs ("" for uninstall).
 	Hash string `json:"hash,omitempty"`
 	// Objects is the object-level diff (server mode only).
@@ -105,7 +108,7 @@ func Diff(d *Desired, rec *record.Record, mode DiffMode) (*Plan, error) {
 		for _, r := range a.Releases {
 			key := r.Namespace + "/" + r.Name
 			desired[key] = true
-			c := ReleaseChange{Addon: a.Name, Release: r.Name, Namespace: r.Namespace, Chart: r.Chart, Hash: r.Hash, Action: Install}
+			c := ReleaseChange{Addon: a.Name, Release: r.Name, Namespace: r.Namespace, Chart: r.Chart, Hash: r.Hash, Action: Install, Images: deployedImages(r.Images)}
 			if cur, ok := installed[key]; ok {
 				c.FromVersion = cur.Chart.Version
 				c.Action = Upgrade
@@ -255,4 +258,17 @@ func NewRecord(d *Desired, p *Plan, kaioVersion string) *record.Record {
 		r.Addons = append(r.Addons, ra)
 	}
 	return r
+}
+
+// deployedImages returns the pinned references of pins, sorted.
+func deployedImages(pins map[string]string) []string {
+	if len(pins) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(pins))
+	for _, v := range pins {
+		out = append(out, v)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

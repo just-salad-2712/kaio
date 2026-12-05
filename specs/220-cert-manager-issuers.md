@@ -143,7 +143,7 @@ cert-manager renews every `Certificate` automatically; KAIO makes renewal safe a
 - [ ] AC2: Each validation code in §4.3 is produced by a dedicated table-driven test case.
 - [ ] AC3: An inline `apiToken: abc…` under a cloudflare solver fails with `E_SECRET_IN_CONFIG` without echoing the value.
 - [x] AC4: On kind, a `selfSigned` and a `ca` issuer become Ready; a Certificate using `defaultIssuer` is issued.
-- [ ] AC5: KEDA and Kyverno webhooks use the internal CA chain even when `defaultIssuer` points to an unreachable ACME server (webhooks stay Ready).
+- [x] AC5: KEDA and Kyverno webhooks use the internal CA chain even when `defaultIssuer` points to an unreachable ACME server (webhooks stay Ready).
 - [ ] AC6: Deleting the Secret referenced by a `ca` issuer produces `issuer-secret-missing` from the issuer condition; KAIO issues no request of any verb on `secrets` (API audit log check).
 - [ ] AC7: A failing HTTP-01 challenge (unroutable ingress) produces `acme-challenge-failing` with the challenge reason as untrusted evidence.
 - [x] AC8: Removing an issuer from `kaio.yaml` removes its `ClusterIssuer` on the next apply/render; issuers not labelled `managed-by: kaio` are never touched.

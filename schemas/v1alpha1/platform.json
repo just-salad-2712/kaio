@@ -778,9 +778,31 @@
       "description": "RegistrySpec configures image and chart mirrors for air-gapped clusters.",
       "properties": {
         "chartMirror": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "an oci:// registry path such as oci://registry.example.com/charts",
+              "maxLength": 255,
+              "pattern": "^oci://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$"
+            }
+          ],
+          "description": "ChartMirror is the OCI repository every chart is pulled from as <chartMirror>/<chart>:<version>.",
           "type": "string"
         },
         "imageMirror": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a registry host with an optional path, without scheme, such as registry.example.com/kaio",
+              "maxLength": 255,
+              "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$"
+            }
+          ],
+          "description": "ImageMirror replaces the registry host of every image; the repository path is kept (quay.io/jetstack/x → <imageMirror>/jetstack/x).",
           "type": "string"
         },
         "pullSecretRef": {

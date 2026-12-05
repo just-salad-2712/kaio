@@ -100,6 +100,10 @@ type HelmRelease struct {
 	Namespace string         `json:"namespace"`
 	Chart     ChartRef       `json:"chart"`
 	Values    map[string]any `json:"values"`
+	// Images maps every image reference the chart renders (registry/repo:tag)
+	// to the reference KAIO deploys (by digest, under the image mirror).
+	// Set by the engine from the compatibility matrix; addons leave it empty.
+	Images map[string]string `json:"images,omitempty"`
 }
 
 // WiringInput describes the whole platform for wiring decisions.

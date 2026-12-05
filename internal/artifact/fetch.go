@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"helm.sh/helm/v4/pkg/registry"
 	"sigs.k8s.io/yaml"
 
 	"github.com/just-salad-2712/kaio/internal/compat"
@@ -36,6 +37,9 @@ type Fetcher struct {
 	Client *http.Client
 	// CacheDir holds verified charts as sha256-<hex>.tgz; empty disables caching.
 	CacheDir string
+	// RegistryConfig is the OCI credentials file; empty means Helm's default
+	// (written by `helm registry login`) with the Docker config as fallback.
+	RegistryConfig string
 	// MaxChartSize and MaxIndexSize default to the package constants.
 	MaxChartSize, MaxIndexSize int64
 }
@@ -50,16 +54,23 @@ func (f *Fetcher) Fetch(ctx context.Context, c compat.Chart) ([]byte, error) {
 	if b, ok := f.cached(want); ok {
 		return b, nil
 	}
-	if !strings.HasPrefix(c.Repo, "https://") {
-		return nil, fmt.Errorf("chart %s %s: only https:// chart repositories are supported (got %s)", c.Name, c.Version, scheme(c.Repo))
-	}
-	chartURL, err := f.resolve(ctx, c)
-	if err != nil {
-		return nil, err
-	}
-	b, err := f.get(ctx, chartURL, f.limit(f.MaxChartSize, DefaultMaxChartSize))
-	if err != nil {
-		return nil, fmt.Errorf("chart %s %s: %w", c.Name, c.Version, err)
+	var b []byte
+	switch {
+	case strings.HasPrefix(c.Repo, "oci://"):
+		var err error
+		if b, err = f.pull(c); err != nil {
+			return nil, err
+		}
+	case strings.HasPrefix(c.Repo, "https://"):
+		chartURL, err := f.resolve(ctx, c)
+		if err != nil {
+			return nil, err
+		}
+		if b, err = f.get(ctx, chartURL, f.limit(f.MaxChartSize, DefaultMaxChartSize)); err != nil {
+			return nil, fmt.Errorf("chart %s %s: %w", c.Name, c.Version, err)
+		}
+	default:
+		return nil, fmt.Errorf("chart %s %s: only https:// and oci:// chart repositories are supported (got %s)", c.Name, c.Version, scheme(c.Repo))
 	}
 	if got := sha256Hex(b); got != want {
 		return nil, errs.New(errs.EArtifactDigest,
@@ -68,6 +79,32 @@ func (f *Fetcher) Fetch(ctx context.Context, c compat.Chart) ([]byte, error) {
 	}
 	f.store(want, b)
 	return b, nil
+}
+
+// pull downloads chart c from an OCI registry (a chart mirror, spec 100
+// registry.chartMirror) as <repo>/<name>:<version>. Credentials come from
+// `helm registry login` or the Docker configuration.
+func (f *Fetcher) pull(c compat.Chart) ([]byte, error) {
+	opts := []registry.ClientOption{registry.ClientOptWriter(io.Discard)}
+	if f.Client != nil {
+		opts = append(opts, registry.ClientOptHTTPClient(f.Client))
+	}
+	if f.RegistryConfig != "" {
+		opts = append(opts, registry.ClientOptCredentialsFile(f.RegistryConfig))
+	}
+	rc, err := registry.NewClient(opts...)
+	if err != nil {
+		return nil, fmt.Errorf("chart %s %s: registry client: %w", c.Name, c.Version, err)
+	}
+	ref := strings.TrimSuffix(strings.TrimPrefix(c.Repo, "oci://"), "/") + "/" + c.Name + ":" + c.Version
+	res, err := rc.Pull(ref, registry.PullOptWithChart(true))
+	if err != nil {
+		return nil, fmt.Errorf("chart %s %s: pull %s: %w", c.Name, c.Version, ref, err)
+	}
+	if int64(len(res.Chart.Data)) > f.limit(f.MaxChartSize, DefaultMaxChartSize) {
+		return nil, fmt.Errorf("chart %s %s: larger than %d bytes", c.Name, c.Version, f.limit(f.MaxChartSize, DefaultMaxChartSize))
+	}
+	return res.Chart.Data, nil
 }
 
 // resolve finds the chart URL in the repository index.

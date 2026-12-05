@@ -113,7 +113,7 @@ func TestFetchErrors(t *testing.T) {
 	}{
 		{"not in index", chart(r, "absent", ok), Fetcher{}, "not found in repository index"},
 		{"http repository", compat.Chart{Name: "demo", Repo: "http://charts.example.com", Version: "1.0.0", Digest: ok}, Fetcher{}, "only https://"},
-		{"oci repository", compat.Chart{Name: "demo", Repo: "oci://registry.example.com/charts", Version: "1.0.0", Digest: ok}, Fetcher{}, "only https://"},
+		{"ftp repository", compat.Chart{Name: "demo", Repo: "ftp://charts.example.com", Version: "1.0.0", Digest: ok}, Fetcher{}, "only https:// and oci://"},
 		{"index points to http", chart(r, "insecure", ok), Fetcher{}, "non-https"},
 		{"bad digest", chart(r, "demo", "sha256:XYZ"), Fetcher{}, "not sha256"},
 		{"chart too large", chart(r, "demo", ok), Fetcher{MaxChartSize: 4}, "larger than"},

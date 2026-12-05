@@ -339,6 +339,8 @@ var formats = map[string]struct {
 	"quantity":         {regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$`), 32, "a quantity such as 50Gi"},
 	"k8sMinor":         {regexp.MustCompile(`^1\.[0-9]{1,3}$`), 8, `a Kubernetes minor version such as "1.36"`},
 	"url":              {regexp.MustCompile(`^https://[^\s/@]+(/\S*)?$`), 2048, "an https:// URL without credentials"},
+	"imageMirror":      {regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$`), 255, "a registry host with an optional path, without scheme, such as registry.example.com/kaio"},
+	"ociRepo":          {regexp.MustCompile(`^oci://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$`), 255, "an oci:// registry path such as oci://registry.example.com/charts"},
 	"spdx":             {regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+-]*$`), 64, "an SPDX license identifier such as AGPL-3.0-only"},
 }
 

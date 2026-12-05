@@ -168,6 +168,11 @@ func TestValidate(t *testing.T) {
 			wants: []want{{code: ESchemaType, path: "spec.addons.monitoring.retention"}, {code: ESchemaType, path: "spec.addons.monitoring.storage.size"}},
 		},
 		{
+			name:  "mirror formats",
+			yaml:  header + "spec:\n  registry: {imageMirror: 'https://registry.example.com/kaio', chartMirror: 'https://registry.example.com/charts'}\n",
+			wants: []want{{code: ESchemaType, path: "spec.registry.imageMirror"}, {code: ESchemaType, path: "spec.registry.chartMirror"}},
+		},
+		{
 			name:  "audit file sink requires path",
 			yaml:  header + "spec:\n  audit: {sink: file}\n",
 			wants: []want{{code: ESchemaRequired, path: "spec.audit"}},

@@ -15,7 +15,9 @@ import (
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
 	"github.com/just-salad-2712/kaio/internal/addons/registry"
+	"github.com/just-salad-2712/kaio/internal/compat"
 	"github.com/just-salad-2712/kaio/internal/config"
+	"github.com/just-salad-2712/kaio/internal/images"
 	"github.com/just-salad-2712/kaio/pkg/addon"
 )
 
@@ -72,6 +74,10 @@ func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform,
 		return nil, fmt.Errorf("render: %w", err)
 	}
 	d := &Desired{Platform: eff.Metadata.Name}
+	var mirrors v1alpha1.RegistrySpec
+	if cfg.Spec.Registry != nil {
+		mirrors = *cfg.Spec.Registry
+	}
 	wiringIn := addon.WiringInput{Config: cfg, Enabled: on, Namespaces: namespaces}
 	for _, name := range order {
 		a, _ := reg.Get(name)
@@ -85,12 +91,18 @@ func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform,
 			return nil, fmt.Errorf("render %s: %w", name, err)
 		}
 		da := DesiredAddon{Name: name, Version: ea.Version, Namespace: ea.Namespace}
+		pins := imagePins(ea.Images, mirrors.ImageMirror)
 		for _, r := range rels {
+			r.Images = pins
+			if mirrors.ChartMirror != "" {
+				r.Chart.Repo = mirrors.ChartMirror
+			}
 			h, err := hashJSON(struct {
 				Chart  addon.ChartRef
 				NS     string
 				Values map[string]any
-			}{r.Chart, r.Namespace, r.Values})
+				Images map[string]string `json:",omitempty"`
+			}{r.Chart, r.Namespace, r.Values, r.Images})
 			if err != nil {
 				return nil, fmt.Errorf("render %s: %w", name, err)
 			}
@@ -119,6 +131,19 @@ func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform,
 		return nil, fmt.Errorf("render: %w", err)
 	}
 	return d, nil
+}
+
+// imagePins maps each matrix image to its digest reference, under mirror
+// when set (spec 200 §4.6).
+func imagePins(imgs []compat.Image, mirror string) map[string]string {
+	if len(imgs) == 0 {
+		return nil
+	}
+	m := make(map[string]string, len(imgs))
+	for _, im := range imgs {
+		m[im.Ref] = images.Pinned(im.Ref, im.Digest, mirror)
+	}
+	return m
 }
 
 func compareObjects(a, b *unstructured.Unstructured) int {

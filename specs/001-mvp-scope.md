@@ -52,8 +52,9 @@ metadata:
   name: demo-cluster
 spec:
   profile: production
-  registry:                     # air-gap: rewrite all image/chart refs
-    mirror: registry.example.com/kaio
+  registry:                     # air-gap: rewrite all image/chart refs (spec 100)
+    imageMirror: registry.example.com/kaio
+    chartMirror: oci://registry.example.com/charts
   addons:
     cert-manager: { enabled: true }
     monitoring:   { enabled: true }
@@ -147,11 +148,11 @@ Scenarios on kind under `test/eval/`; each breaks the platform, then asserts
 
 ## 6. Acceptance Criteria
 **Install & lifecycle**
-- [ ] AC1: Given an empty kind cluster and the sample `kaio.yaml`, when `kaio apply` runs, then all 4 addons are Ready and wiring objects exist, within 10 minutes.
+- [x] AC1: Given an empty kind cluster and the sample `kaio.yaml`, when `kaio apply` runs, then all 4 addons are Ready and wiring objects exist, within 10 minutes.
 - [x] AC2: Given AC1 completed, when `kaio apply` runs again, then the plan reports zero changes and no resources are modified.
-- [ ] AC3: Given an addon/Kubernetes version combination not in the compat matrix, when `kaio plan` runs, then it exits non-zero with `platform.version-incompatible` before any change.
-- [ ] AC4: Given `monitoring` disabled, when `kaio apply` runs, then no ServiceMonitor or PrometheusRule objects are created and KEDA has no default Prometheus address.
-- [ ] AC5: Given `registry.mirror` set, when `kaio plan -o json` runs, then every image and chart reference points to the mirror.
+- [x] AC3: Given an addon/Kubernetes version combination not in the compat matrix, when `kaio plan` runs, then it exits non-zero with `E_K8S_INCOMPATIBLE` (or `E_VERSION_UNSUPPORTED` for an unknown addon version; spec 100 §4.7) before any change.
+- [x] AC4: Given `monitoring` disabled, when `kaio apply` runs, then no ServiceMonitor or PrometheusRule objects are created and KEDA has no default Prometheus address.
+- [x] AC5: Given `registry.imageMirror` and `registry.chartMirror` set, when `kaio plan -o json` runs, then every image and chart reference points to the mirror.
 - [x] AC6: When `kaio uninstall` runs, addons are removed in reverse DAG order and CRDs remain unless `--purge`.
 
 **Doctor**

@@ -216,7 +216,9 @@ Spec 220 adds `E_ISSUER_*` codes. Codes starting with `W_` are **warnings**
   to the config file; symlinks escaping that directory and absolute paths
   outside it are rejected unless `--allow-external-paths`.
 - **Air-gap:** `registry.*` mirrors rewrite every image and chart reference;
-  no layer of validation performs network calls.
+  no layer of validation performs network calls. `imageMirror` is a registry host
+  with an optional path and no scheme; `chartMirror` is an `oci://` repository
+  (spec 200 §4.6). Other forms fail with `E_SCHEMA_TYPE`.
 - **Audit:** `validate` is not audited (read-only, offline); `apply` records the
   hash of the effective config.
 

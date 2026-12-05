@@ -34,6 +34,7 @@ import (
 
 	"github.com/just-salad-2712/kaio/internal/engine"
 	"github.com/just-salad-2712/kaio/internal/errs"
+	"github.com/just-salad-2712/kaio/internal/images"
 	"github.com/just-salad-2712/kaio/internal/record"
 	"github.com/just-salad-2712/kaio/pkg/addon"
 )
@@ -142,7 +143,7 @@ func (e *Executor) Install(ctx context.Context, r addon.HelmRelease, chart []byt
 	i.ReleaseName, i.Namespace, i.CreateNamespace = r.Name, r.Namespace, true
 	i.ServerSideApply, i.SkipCRDs = true, true
 	i.WaitStrategy, i.WaitForJobs, i.Timeout = kube.StatusWatcherStrategy, true, e.timeout()
-	i.Labels, i.PostRenderer = e.labels(), labeler{labels: map[string]string{engine.LabelPlatform: e.Platform}}
+	i.Labels, i.PostRenderer = e.labels(), labeler{labels: map[string]string{engine.LabelPlatform: e.Platform}, images: r.Images}
 	if dryRun {
 		i.DryRunStrategy = action.DryRunServer
 	}
@@ -193,7 +194,7 @@ func (e *Executor) Upgrade(ctx context.Context, r addon.HelmRelease, chart []byt
 	u := action.NewUpgrade(cfg)
 	u.Namespace, u.ServerSideApply, u.SkipCRDs = r.Namespace, "true", true
 	u.WaitStrategy, u.WaitForJobs, u.Timeout = kube.StatusWatcherStrategy, true, e.timeout()
-	u.Labels, u.PostRenderer, u.MaxHistory = e.labels(), labeler{labels: map[string]string{engine.LabelPlatform: e.Platform}}, 10
+	u.Labels, u.PostRenderer, u.MaxHistory = e.labels(), labeler{labels: map[string]string{engine.LabelPlatform: e.Platform}, images: r.Images}, 10
 	if dryRun {
 		u.DryRunStrategy = action.DryRunServer
 	}
@@ -511,13 +512,28 @@ func setLabels(o *unstructured.Unstructured, labels map[string]string) {
 // labeler is a Helm post-renderer that adds the kaio.io/platform label to
 // every rendered object (spec 200 §4.4). app.kubernetes.io/managed-by stays
 // Helm's: Helm's ownership checks require it, e.g. to adopt CRDs kept by an
-// earlier uninstall.
-type labeler struct{ labels map[string]string }
+// earlier uninstall. With images set it rewrites every image reference to
+// its pinned form and refuses any image left without a digest (§4.6).
+type labeler struct {
+	labels map[string]string
+	images map[string]string
+}
 
 func (l labeler) Run(in *bytes.Buffer) (*bytes.Buffer, error) {
-	objs, err := decode(in.Bytes())
+	b := in.Bytes()
+	if l.images != nil {
+		b = images.Rewrite(b, l.images)
+	}
+	objs, err := decode(b)
 	if err != nil {
 		return nil, err
+	}
+	if l.images != nil {
+		if refs := images.Unpinned(objs); len(refs) > 0 {
+			return nil, errs.New(errs.EImageUnpinned,
+				"the compatibility matrix lacks these images; run hack/pin-images and report it to the KAIO maintainers",
+				"%s", (&images.UnpinnedError{Refs: refs}).Error())
+		}
 	}
 	out := &bytes.Buffer{}
 	for _, o := range objs {
@@ -531,3 +547,6 @@ func (l labeler) Run(in *bytes.Buffer) (*bytes.Buffer, error) {
 	}
 	return out, nil
 }
+
+// Decode splits a rendered multi-document manifest into objects.
+func Decode(manifest []byte) ([]*unstructured.Unstructured, error) { return decode(manifest) }
