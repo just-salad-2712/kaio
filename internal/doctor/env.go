@@ -35,6 +35,10 @@ type Env struct {
 	Namespaces map[string]string
 	// KubeVersion is the cluster's Kubernetes minor ("1.36"), if known.
 	KubeVersion string
+	// Metrics answers PromQL queries; nil when no source is reachable,
+	// with MetricsReason saying why.
+	Metrics       Querier
+	MetricsReason string
 	// Installed are the addon versions of the installation record, by
 	// addon name; empty when the platform is not installed.
 	Installed map[string]string

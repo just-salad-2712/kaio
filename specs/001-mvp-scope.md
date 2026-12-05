@@ -89,7 +89,10 @@ objects (conditions, events, user-defined fields) is `untrusted: true`,
 control characters replaced, at most 1 KiB. Rules that cannot run (e.g. a
 forbidden kind) are reported as warnings; the other rules still run.
 Without `--addon`, all non-security rules run; kinds the cluster does not
-serve yield no findings.
+serve yield no findings. Rules that need metrics and cannot query Prometheus
+are reported together as one `platform.metrics-unavailable` (info) finding.
+The CLI reaches KAIO's Prometheus through the API server service proxy, or an
+external `spec.metrics.url` without credentials (spec 200 §4.9).
 Initial rules (≥ 20):
 
 | Area | Rule IDs |

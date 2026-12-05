@@ -262,6 +262,16 @@ func pvReleasedOrphan(ctx context.Context, e *Env) ([]Finding, error) {
 		if ref := pv.Spec.ClaimRef; ref != nil {
 			f.Evidence = append(f.Evidence, trusted("spec.claimRef", "was bound to %s/%s", ref.Namespace, ref.Name))
 		}
+		// With pricing, the cost of keeping it (spec 230 §4.5).
+		if r := e.rightsizing(); r != nil {
+			c, err := e.class(ctx, pv.Spec.StorageClassName)
+			if err != nil {
+				return nil, err
+			}
+			if price, ok := pricePerGiB(r, volumeType(c)); ok {
+				f.Evidence = append(f.Evidence, trusted("monthly cost", "%s", money(r, size.AsApproximateFloat64()/gibBytes*price)))
+			}
+		}
 		out = append(out, f)
 	}
 	return out, nil
@@ -500,4 +510,13 @@ func autoscaleAtLimit(ctx context.Context, e *Env) ([]Finding, error) {
 		})
 	}
 	return out, nil
+}
+
+// class returns a StorageClass by name, or nil.
+func (e *Env) class(ctx context.Context, name string) (*storagev1.StorageClass, error) {
+	_, classes, err := e.pvcIndex(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return classes[name], nil
 }

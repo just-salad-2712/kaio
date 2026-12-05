@@ -398,16 +398,25 @@ func TestLifecycle(t *testing.T) {
 }
 
 // readerKubeconfig binds a ServiceAccount to the kaio-reader roles and
-// writes a kubeconfig with a short-lived token for it.
-func (e *env) readerKubeconfig(t *testing.T) string {
+// writes a kubeconfig with a short-lived token for it. With metrics, the
+// reader may also reach KAIO's Prometheus through the service proxy.
+func (e *env) readerKubeconfig(t *testing.T, metrics ...rbac.MetricsService) string {
 	t.Helper()
 	ctx := context.Background()
 	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: "kaio-e2e-reader", Namespace: systemNS}}
 	objs := []client.Object{sa}
-	for _, o := range rbac.Reader(rbac.ReaderOptions{}) {
+	opts := rbac.ReaderOptions{}
+	if len(metrics) > 0 {
+		opts.Metrics = &metrics[0]
+	}
+	for _, o := range rbac.Reader(opts) {
 		objs = append(objs, o.(client.Object))
 	}
 	subject := []rbacv1.Subject{{Kind: "ServiceAccount", Name: sa.Name, Namespace: systemNS}}
+	if m := opts.Metrics; m != nil {
+		objs = append(objs, &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: "kaio-e2e-reader-metrics", Namespace: m.Namespace}, Subjects: subject,
+			RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: rbac.ReaderMetricsName}})
+	}
 	objs = append(objs,
 		&rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: "kaio-e2e-reader"}, Subjects: subject,
 			RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: rbac.ReaderName}},
@@ -567,11 +576,15 @@ func TestAllAddons(t *testing.T) {
 	})
 
 	step("doctor runs every rule with the reader identity (001-AC10 partial)", func(t *testing.T) {
-		code, out, stderr := e.kaio("doctor", "-f", on, "--security", "-o", "json", "--kubeconfig", e.readerKubeconfig(t))
+		kubeconfig := e.readerKubeconfig(t, rbac.MetricsService{Namespace: "monitoring", Name: "prometheus-operated", Port: 9090})
+		code, out, stderr := e.kaio("doctor", "-f", on, "--security", "-o", "json", "--kubeconfig", kubeconfig)
 		var rep struct {
-			Findings []struct{ ID, Severity string }
-			Errors   []struct{ Rule, Error string }
-			Rules    []string
+			Findings []struct {
+				ID, Severity string
+				Evidence     []struct{ Text string }
+			}
+			Errors []struct{ Rule, Error string }
+			Rules  []string
 		}
 		if err := json.Unmarshal([]byte(out), &rep); code != 0 || err != nil {
 			t.Fatalf("doctor: exit %d, %v\n%s\n%s", code, err, out, stderr)
@@ -580,9 +593,11 @@ func TestAllAddons(t *testing.T) {
 			t.Fatalf("rules %d, errors %v", len(rep.Rules), rep.Errors)
 		}
 		for _, f := range rep.Findings {
-			t.Logf("finding %s %s", f.Severity, f.ID)
+			t.Logf("finding %s %s %v", f.Severity, f.ID, f.Evidence)
 			switch f.ID {
-			case "platform.image-not-pinned", "cert-manager.webhook-unavailable", "keda.metrics-apiserver-unavailable", "platform.version-incompatible":
+			case "platform.image-not-pinned", "cert-manager.webhook-unavailable", "keda.metrics-apiserver-unavailable", "platform.version-incompatible",
+				// The reader reaches Prometheus through the service proxy (spec 200 §4.9).
+				"platform.metrics-unavailable":
 				t.Errorf("healthy platform reports %s", f.ID)
 			}
 		}

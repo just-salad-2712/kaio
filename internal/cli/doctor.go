@@ -13,10 +13,12 @@ import (
 	"github.com/spf13/cobra"
 	"sigs.k8s.io/yaml"
 
+	"github.com/just-salad-2712/kaio/api/v1alpha1"
 	"github.com/just-salad-2712/kaio/internal/addons/registry"
 	"github.com/just-salad-2712/kaio/internal/buildinfo"
 	"github.com/just-salad-2712/kaio/internal/doctor"
 	"github.com/just-salad-2712/kaio/internal/kube"
+	"github.com/just-salad-2712/kaio/internal/prom"
 	"github.com/just-salad-2712/kaio/internal/record"
 )
 
@@ -92,6 +94,7 @@ Exit codes: 0 no finding at or above --fail-on (or no --fail-on), 1 error,
 			case !errors.Is(err, record.ErrNoRecord):
 				return err
 			}
+			env.Metrics, env.MetricsReason = metricsQuerier(s)
 			rules := doctor.Select(doctor.Builtin(), doctor.Options{Security: security, Addon: addon})
 			rep := doctor.Run(ctx, env, rules)
 			for _, e := range rep.Errors {
@@ -168,4 +171,28 @@ func printDoctor(w io.Writer, rep *doctor.Report, rules []doctor.Rule, output st
 // oneLine keeps table rows on one line: messages can include cluster text.
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(doctor.Sanitize(s)), " ")
+}
+
+// metricsQuerier picks the Prometheus source of spec 200 §4.9: an
+// external URL directly (without credentials: the CLI never reads the
+// bearer-token Secret), otherwise the in-cluster Service through the API
+// server service proxy (kaio-reader-metrics Role).
+func metricsQuerier(s *session) (doctor.Querier, string) {
+	p := s.config.Platform
+	if m := p.Spec.Metrics; m != nil && m.Source == v1alpha1.MetricsExternal && m.URL != "" {
+		get, err := prom.HTTPGetter(m.URL, nil)
+		if err != nil {
+			return nil, err.Error()
+		}
+		return &prom.Client{Get: get}, ""
+	}
+	external := p.Spec.Metrics != nil && p.Spec.Metrics.Source == v1alpha1.MetricsExternal
+	if mon := p.Spec.Addons.Monitoring; !external && (mon == nil || !mon.IsEnabled()) {
+		return nil, "the monitoring addon is not enabled and spec.metrics names no external source"
+	}
+	svc := metricsService(p)
+	if svc == nil || s.conn.ServiceProxy == nil {
+		return nil, "no metrics source reachable"
+	}
+	return &prom.Client{Get: s.conn.ServiceProxy(*svc)}, ""
 }

@@ -191,16 +191,16 @@ Defaults ship **without prices** (prices change and vary by region); without
 - [x] AC3: `autoscale.enabled: true` without `monitoring` enabled fails with `E_DEPENDENCY_MISSING`; without `maxSize` fails with `E_SCHEMA_REQUIRED`.
 - [x] AC4: An `aws-ebs` class with encryption disabled, or static AWS keys anywhere in config, fails validation.
 - [ ] AC5: On a cluster with an expandable CSI (kind + csi-hostpath driver in CI), filling a limited PVC beyond the threshold results in a resize to the next step, never beyond the limit; a PVC without a limit is not resized; a limit above `maxSize` is denied at admission.
-- [ ] AC6: Each doctor rule in §4.3 is covered by a fixture-based unit test; `pvc-pending`, `volume-node-affinity-conflict` (simulated zones on kind), `pv-released-orphan`, and `pvc-stuck-terminating` are covered by e2e eval scenarios (E8–E11).
+- [ ] AC6: Each doctor rule in §4.3 is covered by a fixture-based unit test *(done)*; `pvc-pending`, `volume-node-affinity-conflict` (simulated zones on kind), `pv-released-orphan`, and `pvc-stuck-terminating` are covered by e2e eval scenarios (E8–E11).
 - [x] AC7: KAIO manages the default-class annotation only on its own classes; a foreign default class produces `default-class-multiple` and is not modified. *(kind e2e: foreign class untouched; doctor: fixture test.)*
 - [x] AC8: With an existing non-KAIO aws-ebs-csi installation, KAIO skips the driver install and still manages its classes (unit + EKS nightly). *Covered by unit and kind e2e (simulated CSIDriver); the EKS run comes with AC11.*
 - [ ] AC9: The autoresizer ServiceAccount cannot patch anything but PVCs (and Events) and cannot read Secrets (RBAC test).
 - [ ] AC10: No KAIO code path deletes PV/PVC objects (static analysis test on the applier client usage + e2e audit log).
 - [ ] AC11 (Tier 1, nightly): on EKS, an encrypted gp3 PVC is provisioned via IRSA and autoscaled once.
-- [ ] AC12: With metrics showing max usage 10% over 14 days on a 100Gi PVC and `headroom: 50%`, `pvc-oversized` recommends 15Gi (rounded per provider minimum) and, with pricing set, the correct monthly savings (table-driven).
-- [ ] AC13: Incomplete metrics (< 80% coverage), PVCs younger than `window`, or `kaio.io/rightsizing: ignore` produce no rightsizing finding.
-- [ ] AC14: Without `pricing`, findings contain sizes and no currency amounts; no network request is made to any pricing source.
-- [ ] AC15: `ebs-gp2-to-gp3` and `ebs-gp3-overprovisioned` fire on fixtures and recommend only online-modifiable changes.
+- [x] AC12: With metrics showing max usage 10% over 14 days on a 100Gi PVC and `headroom: 50%`, `pvc-oversized` recommends 15Gi (rounded per provider minimum) and, with pricing set, the correct monthly savings (table-driven).
+- [x] AC13: Incomplete metrics (< 80% coverage), PVCs younger than `window`, or `kaio.io/rightsizing: ignore` produce no rightsizing finding.
+- [x] AC14: Without `pricing`, findings contain sizes and no currency amounts; no network request is made to any pricing source.
+- [x] AC15: `ebs-gp2-to-gp3` and `ebs-gp3-overprovisioned` fire on fixtures and recommend only online-modifiable changes.
 
 ## 7. Alternatives considered
 - **Autoscaling inside kaio-server:** violates the read-only server (ADR-0007).
@@ -228,6 +228,22 @@ Defaults ship **without prices** (prices change and vary by region); without
   - The kyverno audit policy of §4.4 is deferred to v0.2.
   - A foreign EBS driver is detected from its CSIDriver object and skipped with
     a plan note, rather than failing with `E_FOREIGN_RELEASE` (§4.1, AC8).
+- **2026-12-05 (M6 implementation):**
+  - The §4.5 recommendations have IDs in area `cost` (`cost.pvc-oversized`,
+    `cost.ebs-gp2-to-gp3`, `cost.ebs-gp3-overprovisioned`), with addon
+    `storage`, so `kaio_doctor` filters them as `area: cost`. They run only with
+    `rightsizing.enabled: true`.
+  - `pvc-oversized` coverage counts hourly samples of
+    `kubelet_volume_stats_used_bytes` over `window` (subquery `[window:1h]`);
+    the recommended size is rounded up to whole GiB (minimum 1GiB).
+  - `ebs-gp3-overprovisioned` reads p99 IOPS and throughput per `volume_id`
+    from the EBS CSI driver's node metrics (`aws_ebs_csi_{read,write}_{ops,bytes}_total`,
+    NVMe statistics), matched to `PV.spec.csi.volumeHandle`. Without those
+    metrics (driver metrics disabled) the rule makes no recommendation.
+  - Metric rules that cannot query Prometheus are reported together as one
+    `platform.metrics-unavailable` (info) finding (spec 200 §4.9).
+  - `csi-driver-unhealthy` identifies CSI workloads by their sidecar images
+    (`csi-node-driver-registrar`, `csi-provisioner`), whatever the driver.
 
 ## 9. Open questions
 - None blocking. Exact autoresizer annotation keys and supported Kubernetes

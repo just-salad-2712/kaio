@@ -1,6 +1,8 @@
 package doctor
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"time"
 
@@ -80,4 +82,8 @@ func ownedByKind(refs []metav1.OwnerReference, kind string) bool {
 		}
 	}
 	return false
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	return slices.Sorted(maps.Keys(m))
 }
