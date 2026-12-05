@@ -21,6 +21,7 @@ import (
 	"helm.sh/helm/v4/pkg/kube"
 	release "helm.sh/helm/v4/pkg/release/v1"
 	"helm.sh/helm/v4/pkg/storage/driver"
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -48,6 +49,9 @@ type Executor struct {
 	Client   client.Client
 	Platform string
 	Timeout  time.Duration
+	// Refresh, when set, drops cached API discovery after new CRDs are
+	// established, so Helm maps their kinds.
+	Refresh func()
 }
 
 var _ engine.Cluster = (*Executor)(nil)
@@ -121,6 +125,7 @@ func load(chart []byte) (*chartv2.Chart, error) {
 // Install implements engine.Cluster: CRDs of crds/ first (server-side
 // apply), then the release with server-side apply, waiting for readiness.
 func (e *Executor) Install(ctx context.Context, r addon.HelmRelease, chart []byte, dryRun bool) ([]engine.ObjectChange, error) {
+	e.refresh() // CRDs installed by earlier releases (e.g. kyverno before kyverno-policies)
 	ch, err := load(chart)
 	if err != nil {
 		return nil, err
@@ -137,11 +142,17 @@ func (e *Executor) Install(ctx context.Context, r addon.HelmRelease, chart []byt
 	i.ReleaseName, i.Namespace, i.CreateNamespace = r.Name, r.Namespace, true
 	i.ServerSideApply, i.SkipCRDs = true, true
 	i.WaitStrategy, i.WaitForJobs, i.Timeout = kube.StatusWatcherStrategy, true, e.timeout()
-	i.Labels, i.PostRenderer = e.labels(), labeler{labels: e.labels()}
+	i.Labels, i.PostRenderer = e.labels(), labeler{labels: map[string]string{engine.LabelPlatform: e.Platform}}
 	if dryRun {
 		i.DryRunStrategy = action.DryRunServer
 	}
 	rel, err := i.RunWithContext(ctx, ch, r.Values)
+	if dryRun && missingKinds(err) {
+		// The chart uses kinds whose CRDs another addon (or this chart's
+		// crds/) installs during apply: render client-side instead.
+		i.DryRunStrategy = action.DryRunClient
+		rel, err = i.RunWithContext(ctx, ch, r.Values)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("install %s: %w", r.Name, err)
 	}
@@ -158,6 +169,7 @@ func (e *Executor) Install(ctx context.Context, r addon.HelmRelease, chart []byt
 
 // Upgrade implements engine.Cluster.
 func (e *Executor) Upgrade(ctx context.Context, r addon.HelmRelease, chart []byte, dryRun bool) ([]engine.ObjectChange, error) {
+	e.refresh() // CRDs installed by earlier releases (e.g. kyverno before kyverno-policies)
 	ch, err := load(chart)
 	if err != nil {
 		return nil, err
@@ -181,11 +193,15 @@ func (e *Executor) Upgrade(ctx context.Context, r addon.HelmRelease, chart []byt
 	u := action.NewUpgrade(cfg)
 	u.Namespace, u.ServerSideApply, u.SkipCRDs = r.Namespace, "true", true
 	u.WaitStrategy, u.WaitForJobs, u.Timeout = kube.StatusWatcherStrategy, true, e.timeout()
-	u.Labels, u.PostRenderer, u.MaxHistory = e.labels(), labeler{labels: e.labels()}, 10
+	u.Labels, u.PostRenderer, u.MaxHistory = e.labels(), labeler{labels: map[string]string{engine.LabelPlatform: e.Platform}}, 10
 	if dryRun {
 		u.DryRunStrategy = action.DryRunServer
 	}
 	rel, err := u.RunWithContext(ctx, r.Name, ch, r.Values)
+	if dryRun && missingKinds(err) {
+		u.DryRunStrategy = action.DryRunClient
+		rel, err = u.RunWithContext(ctx, r.Name, ch, r.Values)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("upgrade %s: %w", r.Name, err)
 	}
@@ -269,7 +285,58 @@ func (e *Executor) applyCRDs(ctx context.Context, ch *chartv2.Chart, dryRun bool
 			changes = append(changes, engine.ObjectChange{Action: "update", Kind: o.GetKind(), Name: o.GetName()})
 		}
 	}
-	return changes, nil
+	if dryRun || len(objs) == 0 {
+		return changes, nil
+	}
+	for _, o := range objs {
+		if err := e.waitEstablished(ctx, o.GetName()); err != nil {
+			return nil, err
+		}
+	}
+	e.refresh()
+	return nil, nil
+}
+
+func (e *Executor) refresh() {
+	if e.Refresh != nil {
+		e.Refresh()
+	}
+}
+
+// CRDWait bounds the wait for an applied CRD to be served.
+var CRDWait = time.Minute
+
+func (e *Executor) waitEstablished(ctx context.Context, name string) error {
+	deadline := time.Now().Add(CRDWait)
+	for {
+		crd := &apiextensionsv1.CustomResourceDefinition{}
+		if err := e.Client.Get(ctx, client.ObjectKey{Name: name}, crd); err != nil {
+			return fmt.Errorf("CRD %s: %w", name, err)
+		}
+		for _, c := range crd.Status.Conditions {
+			if c.Type == apiextensionsv1.Established && c.Status == apiextensionsv1.ConditionTrue {
+				return nil
+			}
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("CRD %s is not established after %s", name, CRDWait)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("CRD %s: %w", name, ctx.Err())
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// missingKinds reports a dry-run failure caused by kinds the cluster does
+// not serve yet.
+func missingKinds(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return meta.IsNoMatchError(err) || strings.Contains(msg, "no matches for kind") || strings.Contains(msg, "resource mapping not found")
 }
 
 // WebhookWait bounds how long ApplyObjects retries while an addon's
@@ -441,8 +508,10 @@ func setLabels(o *unstructured.Unstructured, labels map[string]string) {
 	o.SetLabels(l)
 }
 
-// labeler is a Helm post-renderer that adds KAIO's ownership labels to
-// every rendered object (spec 200 §4.4).
+// labeler is a Helm post-renderer that adds the kaio.io/platform label to
+// every rendered object (spec 200 §4.4). app.kubernetes.io/managed-by stays
+// Helm's: Helm's ownership checks require it, e.g. to adopt CRDs kept by an
+// earlier uninstall.
 type labeler struct{ labels map[string]string }
 
 func (l labeler) Run(in *bytes.Buffer) (*bytes.Buffer, error) {

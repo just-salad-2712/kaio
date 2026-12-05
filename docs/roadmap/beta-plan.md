@@ -56,6 +56,11 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 - 2026-12-05 — 200-AC6/AC15 "no writes / no dry-run" are verified on kind through
   resourceVersions, audit events and the reader's RBAC (no write verbs) rather than an API
   server audit log.
+- 2026-12-05 — spec 200 §4.4: chart-rendered objects keep `managed-by: Helm` and carry
+  `kaio.io/platform`; `managed-by: kaio` marks engine-applied objects and release records.
+  §4.7: KEDA's default Prometheus address is a `kaio-prometheus` ConfigMap (KEDA has no chart
+  value for it); KEDA and Kyverno webhook certificates use the charts' cert-manager mode with
+  their own self-signed CA (independent of `defaultIssuer`, 220-AC5).
 
 Post-beta items live in [`backlog-v0.2.md`](backlog-v0.2.md).
 

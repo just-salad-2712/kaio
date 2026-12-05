@@ -24,7 +24,7 @@ func newUninstallCommand() *cobra.Command {
 installed addon in reverse dependency order, then the installation record.
 
 CRDs (and so all custom resources) are kept unless --purge is given, which
-deletes only CRDs labelled as managed by KAIO for this platform.`,
+deletes only CRDs labelled kaio.io/platform for this platform.`,
 		Example: `  kaio uninstall --yes
   kaio uninstall --yes --purge`,
 		Args: usageArgs(cobra.NoArgs),
@@ -51,7 +51,7 @@ deletes only CRDs labelled as managed by KAIO for this platform.`,
 			w := cmd.OutOrStdout()
 			if purge {
 				var crds apiextensionsv1.CustomResourceDefinitionList
-				sel := client.MatchingLabels{engine.LabelManagedBy: engine.ManagedBy, engine.LabelPlatform: s.platform}
+				sel := client.MatchingLabels{engine.LabelPlatform: s.platform}
 				if err := s.conn.Client.List(ctx, &crds, sel); err != nil {
 					return fmt.Errorf("list CRDs: %w", err)
 				}

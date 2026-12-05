@@ -1,6 +1,8 @@
 package config
 
 import (
+	"maps"
+
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
 )
 
@@ -43,8 +45,14 @@ var builtinAddons = []addonDef{
 		},
 		// CRDs are rendered by the chart (crds.enabled) and kept on uninstall
 		// (helm.sh/resource-policy: keep; spec 001 AC6).
-		profile: func(v1alpha1.Profile) map[string]any {
-			return map[string]any{"crds": map[string]any{"enabled": true, "keep": true}}
+		profile: func(p v1alpha1.Profile) map[string]any {
+			v := map[string]any{"crds": map[string]any{"enabled": true, "keep": true}}
+			if p == v1alpha1.ProfileProduction {
+				ha := map[string]any{"replicaCount": 2, "podDisruptionBudget": map[string]any{"enabled": true}}
+				maps.Copy(v, ha)
+				v["webhook"], v["cainjector"] = maps.Clone(ha), maps.Clone(ha)
+			}
+			return v
 		},
 	},
 	{
@@ -54,6 +62,25 @@ var builtinAddons = []addonDef{
 				return nil
 			}
 			return &a.KEDA.AddonCommon
+		},
+		profile: func(p v1alpha1.Profile) map[string]any {
+			if p != v1alpha1.ProfileProduction {
+				return nil
+			}
+			two := map[string]any{"replicaCount": 2}
+			return map[string]any{"operator": two, "metricsServer": maps.Clone(two), "webhooks": maps.Clone(two)}
+		},
+		wiring: func(on map[string]bool) []controlled {
+			var out []controlled
+			if on["cert-manager"] {
+				// Webhook and metrics-server certificates from cert-manager,
+				// with KEDA's own self-signed CA: independent of defaultIssuer.
+				out = append(out, controlled{"wiring:cert-manager", "certificates.certManager.enabled", true})
+			}
+			if on["monitoring"] {
+				out = append(out, controlled{"wiring:monitoring", "prometheus.operator.enabled", true})
+			}
+			return out
 		},
 	},
 	{
@@ -65,6 +92,28 @@ var builtinAddons = []addonDef{
 			return &a.Kyverno.AddonCommon
 		},
 		typed: kyvernoTyped,
+		profile: func(p v1alpha1.Profile) map[string]any {
+			if p != v1alpha1.ProfileProduction {
+				return nil
+			}
+			return map[string]any{
+				"admissionController":  map[string]any{"replicas": 3},
+				"backgroundController": map[string]any{"replicas": 2},
+				"cleanupController":    map[string]any{"replicas": 2},
+				"reportsController":    map[string]any{"replicas": 2},
+			}
+		},
+		wiring: func(on map[string]bool) []controlled {
+			if !on["cert-manager"] {
+				return nil
+			}
+			// Webhook certificates from cert-manager with Kyverno's own
+			// self-signed CA issuer: independent of defaultIssuer.
+			return []controlled{
+				{"wiring:cert-manager", "admissionController.certManager.enabled", true},
+				{"wiring:cert-manager", "cleanupController.certManager.enabled", true},
+			}
+		},
 	},
 	{
 		name: "monitoring", defaultNamespace: "monitoring",
@@ -75,6 +124,7 @@ var builtinAddons = []addonDef{
 			return &a.Monitoring.AddonCommon
 		},
 		typed:   monitoringTyped,
+		profile: monitoringProfile,
 		toggles: map[string]func(*v1alpha1.Platform) bool{"grafana.enabled": grafanaEnabled},
 	},
 }
@@ -129,6 +179,21 @@ func monitoringTyped(p *v1alpha1.Platform) []controlled {
 		}
 	}
 	return out
+}
+
+// monitoringProfile makes Prometheus select every ServiceMonitor,
+// PodMonitor, Probe and PrometheusRule (KAIO's wiring objects carry no
+// Helm release label); production adds Alertmanager HA.
+func monitoringProfile(p v1alpha1.Profile) map[string]any {
+	spec := map[string]any{}
+	for _, k := range []string{"serviceMonitor", "podMonitor", "probe", "rule", "scrapeConfig"} {
+		spec[k+"SelectorNilUsesHelmValues"] = false
+	}
+	v := map[string]any{"prometheus": map[string]any{"prometheusSpec": spec}}
+	if p == v1alpha1.ProfileProduction {
+		v["alertmanager"] = map[string]any{"alertmanagerSpec": map[string]any{"replicas": 2}}
+	}
+	return v
 }
 
 // grafanaEnabled reports whether kube-prometheus-stack deploys Grafana

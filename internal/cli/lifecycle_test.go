@@ -206,3 +206,29 @@ func TestPlanUsageErrors(t *testing.T) {
 		t.Errorf("missing file: %d %s", code, errOut)
 	}
 }
+
+// 001-AC3: an unsupported live Kubernetes version fails plan before any change.
+// Not parallel: it replaces the package-level connect function.
+func TestPlanIncompatibleCluster(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "kaio.yaml")
+	if err := os.WriteFile(cfg, []byte(lifecycleConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	canApply := true
+	_, fc := useFakeCluster(t, &canApply)
+	inner := connect
+	connect = func(ctx context.Context, f *clusterFlags, p *v1alpha1.Platform) (*clusterConn, error) {
+		c, err := inner(ctx, f, p)
+		if c != nil {
+			c.Version = "1.30"
+		}
+		return c, err
+	}
+	code, _, errOut := run("plan", "-f", cfg)
+	if code != ExitError || !strings.Contains(errOut, "E_K8S_INCOMPATIBLE") || !strings.Contains(errOut, "1.30") {
+		t.Fatalf("plan on 1.30: %d %s", code, errOut)
+	}
+	if code, _, _ = run("apply", "-f", cfg); code != ExitError || len(fc.calls) != 0 {
+		t.Fatalf("apply on 1.30: %d %v", code, fc.calls)
+	}
+}

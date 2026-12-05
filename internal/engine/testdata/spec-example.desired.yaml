@@ -7,13 +7,24 @@ addons:
       name: cert-manager
       repo: https://charts.jetstack.io
       version: v1.21.3
-    hash: sha256:7319c444a158863e551b6169b7f88d6285cadaeb748ec8017a945f815610cc7e
+    hash: sha256:9f609e687a9b7171895baa5c95de7d97e0ce01f93185a1b443d7e2886fce8047
     name: kaio-cert-manager
     namespace: cert-manager
     values:
+      cainjector:
+        podDisruptionBudget:
+          enabled: true
+        replicaCount: 2
       crds:
         enabled: true
         keep: true
+      podDisruptionBudget:
+        enabled: true
+      replicaCount: 2
+      webhook:
+        podDisruptionBudget:
+          enabled: true
+        replicaCount: 2
   version: v1.21.3
 - name: keda
   namespace: keda
@@ -23,10 +34,22 @@ addons:
       name: keda
       repo: https://kedacore.github.io/charts
       version: 2.21.1
-    hash: sha256:e922b08a984b3b3530d054eabd8df3059de4d7fa6ca8e2902f98d66c8c504d27
+    hash: sha256:6aeabfd199cd83eb3a4a04e2fbbedf69a4988b53034ab9afdc822f252fb1c912
     name: kaio-keda
     namespace: keda
-    values: {}
+    values:
+      certificates:
+        certManager:
+          enabled: true
+      metricsServer:
+        replicaCount: 2
+      operator:
+        replicaCount: 2
+      prometheus:
+        operator:
+          enabled: true
+      webhooks:
+        replicaCount: 2
   version: 2.21.1
 - name: kyverno
   namespace: kyverno
@@ -36,10 +59,22 @@ addons:
       name: kyverno
       repo: https://kyverno.github.io/kyverno
       version: 3.10.0
-    hash: sha256:a2d15c75df5f81da314fb56e50de017c166ed2d34b7548e1a553f6b5316ff447
+    hash: sha256:9ceda6a797d7c72018699a40500bff0a205dce8a8d791bbc131e5292f2de4d65
     name: kaio-kyverno
     namespace: kyverno
-    values: {}
+    values:
+      admissionController:
+        certManager:
+          enabled: true
+        replicas: 3
+      backgroundController:
+        replicas: 2
+      cleanupController:
+        certManager:
+          enabled: true
+        replicas: 2
+      reportsController:
+        replicas: 2
   - chart:
       digest: sha256:d7cdc02db6b98670cfdebd87347b86128ba7d2cae4e4f1dcfb356784c2072237
       name: kyverno-policies
@@ -60,15 +95,23 @@ addons:
       name: kube-prometheus-stack
       repo: https://prometheus-community.github.io/helm-charts
       version: 94.4.2
-    hash: sha256:37267680bfff8057db151b3a95f83ad9d867c6d0bc1de77cf20f7d16499623cf
+    hash: sha256:757f625f92afa6f52c20027b5ecf256def8d33fa24073e763d4b8886238bc2b6
     name: kaio-monitoring
     namespace: monitoring
     values:
+      alertmanager:
+        alertmanagerSpec:
+          replicas: 2
       grafana:
         enabled: true
       prometheus:
         prometheusSpec:
+          podMonitorSelectorNilUsesHelmValues: false
+          probeSelectorNilUsesHelmValues: false
           retention: 15d
+          ruleSelectorNilUsesHelmValues: false
+          scrapeConfigSelectorNilUsesHelmValues: false
+          serviceMonitorSelectorNilUsesHelmValues: false
           storageSpec:
             volumeClaimTemplate:
               spec:
@@ -78,5 +121,108 @@ addons:
                 storageClassName: standard
   version: 94.4.2
 platform: demo-cluster
-wiring: null
-wiringHash: sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
+wiring:
+- apiVersion: monitoring.coreos.com/v1
+  kind: PrometheusRule
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: cert-manager
+      kaio.io/platform: demo-cluster
+    name: kaio-cert-manager
+    namespace: cert-manager
+  spec:
+    groups:
+    - name: kaio-cert-manager
+      rules:
+      - alert: KAIOCertificateExpiringSoon
+        annotations:
+          summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} expires
+            in less than 14 days.
+        expr: certmanager_certificate_expiration_timestamp_seconds - time() < 14 *
+          24 * 3600
+        for: 1h
+        labels:
+          severity: warning
+      - alert: KAIOCertificateNotReady
+        annotations:
+          summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} is not ready.
+        expr: certmanager_certificate_ready_status{condition!="True"} == 1
+        for: 15m
+        labels:
+          severity: warning
+- apiVersion: monitoring.coreos.com/v1
+  kind: ServiceMonitor
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: cert-manager
+      kaio.io/platform: demo-cluster
+    name: kaio-cert-manager
+    namespace: cert-manager
+  spec:
+    endpoints:
+    - interval: 60s
+      path: /metrics
+      port: http-metrics
+    namespaceSelector:
+      matchNames:
+      - cert-manager
+    selector:
+      matchLabels:
+        app.kubernetes.io/component: controller
+        app.kubernetes.io/instance: kaio-cert-manager
+        app.kubernetes.io/name: cert-manager
+- apiVersion: v1
+  data:
+    serverAddress: http://prometheus-operated.monitoring.svc:9090
+  kind: ConfigMap
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: keda
+      kaio.io/platform: demo-cluster
+    name: kaio-prometheus
+    namespace: keda
+- apiVersion: monitoring.coreos.com/v1
+  kind: ServiceMonitor
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: keda
+      kaio.io/platform: demo-cluster
+    name: kaio-keda-operator
+    namespace: keda
+  spec:
+    endpoints:
+    - interval: 60s
+      path: /metrics
+      port: metrics
+    namespaceSelector:
+      matchNames:
+      - keda
+    selector:
+      matchLabels:
+        app.kubernetes.io/name: keda-operator
+- apiVersion: monitoring.coreos.com/v1
+  kind: ServiceMonitor
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: kyverno
+      kaio.io/platform: demo-cluster
+    name: kaio-kyverno
+    namespace: kyverno
+  spec:
+    endpoints:
+    - interval: 60s
+      path: /metrics
+      port: metrics-port
+    namespaceSelector:
+      matchNames:
+      - kyverno
+    selector:
+      matchLabels:
+        app.kubernetes.io/instance: kaio-kyverno
+        app.kubernetes.io/part-of: kaio-kyverno
+wiringHash: sha256:9a0cd8bbdccc11c42d90c525a870f17be665a414ef0a2dd81d8b55f0ff9679a0
