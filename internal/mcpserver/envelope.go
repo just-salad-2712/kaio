@@ -54,7 +54,8 @@ type Item struct {
 	Text string `json:"text"`
 }
 
-func envelope[T any](data T, items []Item) Envelope[T] {
+// NewEnvelope wraps data and untrusted items in the response envelope.
+func NewEnvelope[T any](data T, items []Item) Envelope[T] {
 	if items == nil {
 		items = []Item{}
 	}
@@ -70,47 +71,12 @@ func Untrusted(s string) string { return redact.Clean(s, MaxItemBytes) }
 
 func truncate(s string, n int) string { return redact.Truncate(s, n) }
 
-// redactTree replaces secrets in every string of v (a value decoded from
-// JSON) and returns the result.
-func redactTree(v any) any {
-	switch t := v.(type) {
-	case string:
-		s, _ := redact.String(t)
-		return s
-	case map[string]any:
-		for k, e := range t {
-			t[k] = redactTree(e)
-		}
-	case []any:
-		for i, e := range t {
-			t[i] = redactTree(e)
-		}
-	}
-	return v
-}
-
-// redactValue redacts every string of v, a JSON-encodable value, as the
-// last step before it leaves the server (defense in depth: KAIO never
-// reads Secrets, spec 300 §5).
+// redactValue redacts every string of v as the last step before it leaves
+// the server (defense in depth: KAIO never reads Secrets, spec 300 §5).
 func redactValue[T any](v T) (T, error) {
-	var zero T
-	b, err := json.Marshal(v)
+	out, err := redact.Value(v)
 	if err != nil {
-		return zero, fmt.Errorf("encode response: %w", err)
-	}
-	if !redact.Contains(string(b)) {
-		return v, nil
-	}
-	var tree any
-	if err := json.Unmarshal(b, &tree); err != nil {
-		return zero, fmt.Errorf("decode response: %w", err)
-	}
-	if b, err = json.Marshal(redactTree(tree)); err != nil {
-		return zero, fmt.Errorf("encode response: %w", err)
-	}
-	var out T
-	if err := json.Unmarshal(b, &out); err != nil {
-		return zero, fmt.Errorf("decode response: %w", err)
+		return out, fmt.Errorf("redact response: %w", err)
 	}
 	return out, nil
 }

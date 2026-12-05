@@ -112,6 +112,14 @@ func computeEffective(doc *document, defs []addonDef, m *compat.Matrix) *Effecti
 			srv.Replicas = &r
 		}
 		srv.ScanInterval = orDefault(srv.ScanInterval, defaultScanInterval)
+		auth := v1alpha1.ServerAuth{}
+		if srv.Auth != nil {
+			auth = *srv.Auth
+		}
+		if auth.Mode == "" {
+			auth.Mode = v1alpha1.AuthKubernetes
+		}
+		srv.Auth = &auth
 		es.Server = &srv
 	}
 

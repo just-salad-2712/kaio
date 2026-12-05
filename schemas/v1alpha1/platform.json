@@ -681,12 +681,6 @@
       "additionalProperties": false,
       "description": "OIDCSpec configures OIDC login. The client secret is only referenced.",
       "properties": {
-        "allowedGroups": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
         "clientID": {
           "minLength": 1,
           "type": "string"
@@ -1044,9 +1038,17 @@
     },
     "ServerAuth": {
       "additionalProperties": false,
-      "description": "ServerAuth configures authentication.",
+      "description": "ServerAuth configures authentication and authorization.",
       "properties": {
+        "allowedGroups": {
+          "description": "AllowedGroups are the groups whose members may view (both modes); required when the server is enabled: there is no implicit allow-all.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "mode": {
+          "description": "Mode defaults to kubernetes (TokenReview).",
           "enum": [
             "oidc",
             "kubernetes"

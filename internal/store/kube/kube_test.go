@@ -3,6 +3,7 @@ package kube
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -54,6 +55,38 @@ func TestConfigMapLayout(t *testing.T) {
 	}
 	if err := s.Create(ctx, &store.Object{Key: "big", Data: make([]byte, MaxSize+1)}); !errors.Is(err, store.ErrTooLarge) {
 		t.Fatalf("Create too large = %v", err)
+	}
+}
+
+// List of a two-segment prefix selects by LabelGroup, so it never reads
+// the objects of other groups (e.g. large scan chunks).
+func TestListSelectsGroup(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	c := fake.NewClientBuilder().Build()
+	s := New(c, ns)
+	long := store.Key("a/" + strings.Repeat("b", 63) + "/c")
+	for _, k := range []store.Key{"scans/meta/1", "scans/data/1/0000", "scans/data/1/0001", long} {
+		if err := s.Create(ctx, &store.Object{Key: k, Data: []byte("x")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cm := &corev1.ConfigMap{}
+	if err := c.Get(ctx, client.ObjectKey{Namespace: ns, Name: Name("scans/data/1/0000")}, cm); err != nil || cm.Labels[LabelGroup] != "scans.data" {
+		t.Fatalf("group label %v %v", cm.Labels, err)
+	}
+	// Mislabelled: in the scans.data group but keyed under scans/meta.
+	odd := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: Name("scans/meta/2"), Namespace: ns,
+		Labels:      map[string]string{LabelStore: "true", LabelGroup: "scans.data"},
+		Annotations: map[string]string{AnnotationKey: "scans/meta/2"}}}
+	if err := c.Create(ctx, odd); err != nil {
+		t.Fatal(err)
+	}
+	for prefix, want := range map[store.Key]int{"scans/meta": 1, "scans/data": 2, "scans/data/1": 2, "scans": 4, long: 1} {
+		l, err := s.List(ctx, prefix, store.ListOptions{})
+		if err != nil || len(l) != want {
+			t.Errorf("List(%s) = %d objects, %v; want %d", prefix, len(l), err, want)
+		}
 	}
 }
 

@@ -62,6 +62,8 @@ var deleteSites = []string{
 	"internal/helm/helm.go: NewUninstall",      // Helm releases, which never own volumes (labeler)
 	"internal/lock/lock.go: Delete",            // the KAIO Lease
 	"internal/store/kube/kube.go: Delete",      // installation-record ConfigMaps
+	"internal/scan/scan.go: Delete",            // scan ConfigMaps (Store.Delete)
+	"internal/server/ring.go: Delete",          // slices.Delete on the in-memory audit ring
 	"internal/engine/runner.go: DeleteObjects", // through helm.Executor.DeleteObjects
 	"internal/engine/runner.go: Delete",        // store records (Store.Delete)
 	"internal/engine/runner.go: Uninstall",     // through helm.Executor.Uninstall

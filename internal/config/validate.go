@@ -135,6 +135,12 @@ func semantic(doc *document) Diagnostics {
 	if s := spec.Server; s != nil && s.Auth != nil && s.Auth.Mode == v1alpha1.AuthOIDC && s.Auth.OIDC == nil {
 		at(ESchemaRequired, "spec.server.auth", "add spec.server.auth.oidc (issuerURL, clientID)", "auth.oidc is required when auth.mode is oidc")
 	}
+	// Spec 500 §4.4: an enabled server needs allowedGroups; there is no
+	// implicit allow-all.
+	if s := spec.Server; s != nil && s.Enabled != nil && *s.Enabled && (s.Auth == nil || len(s.Auth.AllowedGroups) == 0) {
+		at(EServerAuth, "spec.server", "set spec.server.auth.allowedGroups to the groups allowed to view",
+			"server.auth.allowedGroups is empty: nobody could be authorized")
+	}
 	if spec.Audit != nil && spec.Audit.Sink == v1alpha1.AuditFile && spec.Audit.Path == "" {
 		at(ESchemaRequired, "spec.audit", "set spec.audit.path", "audit.path is required when audit.sink is file")
 	}

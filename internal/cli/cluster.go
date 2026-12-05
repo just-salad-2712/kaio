@@ -103,7 +103,9 @@ func scheme() (*runtime.Scheme, error) {
 	return s, nil
 }
 
-func realConnect(ctx context.Context, f *clusterFlags, p *v1alpha1.Platform) (*clusterConn, error) {
+// kubeGetter loads the kubeconfig the flags and spec.cluster.context
+// name; without a kubeconfig file, in-cluster configuration is used.
+func kubeGetter(f *clusterFlags, p *v1alpha1.Platform) *genericclioptions.ConfigFlags {
 	getter := genericclioptions.NewConfigFlags(true)
 	if f.kubeconfig != "" {
 		getter.KubeConfig = &f.kubeconfig
@@ -115,6 +117,11 @@ func realConnect(ctx context.Context, f *clusterFlags, p *v1alpha1.Platform) (*c
 	if kctx != "" {
 		getter.Context = &kctx
 	}
+	return getter
+}
+
+func realConnect(ctx context.Context, f *clusterFlags, p *v1alpha1.Platform) (*clusterConn, error) {
+	getter := kubeGetter(f, p)
 	rc, err := getter.ToRESTConfig()
 	if err != nil {
 		return nil, fmt.Errorf("kubeconfig: %w", err)
