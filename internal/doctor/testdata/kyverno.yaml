@@ -1,0 +1,60 @@
+# Fixtures for the kyverno.* rules; the tests observe 2026-12-05T12:00Z.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata: {name: ok}
+status:
+  conditions: [{type: Ready, status: "True", reason: Succeeded}]
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata: {name: broken}
+status:
+  conditions: [{type: Ready, status: "False", reason: Failed, message: "policy is not ready: rule check-labels has an invalid JMESPath expression"}]
+---
+apiVersion: policies.kyverno.io/v1beta1
+kind: ValidatingPolicy
+metadata: {name: disallow-host-path}
+status:
+  conditionStatus: {ready: true}
+---
+apiVersion: policies.kyverno.io/v1beta1
+kind: ValidatingPolicy
+metadata: {name: broken-cel}
+status:
+  conditionStatus:
+    ready: false
+    conditions: [{type: RBACPermissionsGranted, status: "False", reason: Failed, message: "kyverno lacks permission to list pods"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kaio-kyverno-admission-controller, namespace: kyverno, labels: {app.kubernetes.io/component: admission-controller}}
+spec: {replicas: 1}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kaio-kyverno-reports-controller, namespace: kyverno, labels: {app.kubernetes.io/component: reports-controller}}
+spec: {replicas: 1}
+---
+apiVersion: wgpolicyk8s.io/v1alpha2
+kind: PolicyReport
+metadata: {name: 00000000-0000-0000-0000-00000000000a, namespace: apps}
+scope: {apiVersion: apps/v1, kind: Deployment, namespace: apps, name: web}
+results:
+  - {policy: require-labels, rule: check-team, result: fail, message: "label 'team' is required"}
+  - {policy: disallow-host-path, rule: host-path, result: pass}
+---
+apiVersion: wgpolicyk8s.io/v1alpha2
+kind: PolicyReport
+metadata: {name: 00000000-0000-0000-0000-00000000000b, namespace: apps}
+scope: {apiVersion: apps/v1, kind: Deployment, namespace: apps, name: api}
+results:
+  - {policy: require-labels, rule: check-team, result: fail, severity: medium, message: "label 'team' is required"}
+---
+apiVersion: v1
+kind: Event
+metadata: {name: disallow-privileged.1, namespace: default}
+involvedObject: {kind: ClusterPolicy, name: disallow-privileged}
+reason: PolicyViolation
+type: Warning
+message: "Deployment apps/privileged-app: [privileged-containers] fail (blocked); privileged mode is disallowed"
+lastTimestamp: "2026-12-05T11:40:00Z"

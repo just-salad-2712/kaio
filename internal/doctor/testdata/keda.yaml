@@ -1,0 +1,93 @@
+# Fixtures for the keda.* rules; the tests observe 2026-12-05T12:00Z.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: {name: web, namespace: apps}
+spec:
+  scaleTargetRef: {name: web}
+  triggers: [{type: cpu, metadata: {value: "60"}}]
+status:
+  hpaName: keda-hpa-web
+  conditions: [{type: Ready, status: "True"}]
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: {name: no-target, namespace: apps}
+spec:
+  scaleTargetRef: {name: missing}
+  triggers: [{type: cron, metadata: {timezone: UTC, start: "0 8 * * *", end: "0 18 * * *", desiredReplicas: "2"}}]
+status:
+  conditions: [{type: Ready, status: "False", reason: ScaledObjectCheckFailed, message: "Target resource doesn't exist"}]
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: {name: bad-query, namespace: apps}
+spec:
+  scaleTargetRef: {name: api}
+  triggers:
+    - type: prometheus
+      metadata: {serverAddress: "http://prometheus.monitoring.svc:9090", threshold: "10", query: "sum(rate(http_requests_total[2m]"}
+status:
+  health: {s0-prometheus: {numberOfFailures: 4, status: Failing}}
+  conditions: [{type: Ready, status: "True"}]
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: {name: good-query, namespace: apps}
+spec:
+  scaleTargetRef: {name: worker}
+  triggers:
+    - type: prometheus
+      metadata: {serverAddress: "http://prometheus.monitoring.svc:9090", threshold: "10", query: "sum(queue_depth)"}
+status:
+  health: {s0-prometheus: {numberOfFailures: 0, status: Happy}}
+  conditions: [{type: Ready, status: "True"}]
+---
+apiVersion: v1
+kind: Event
+metadata: {name: bad-query.1, namespace: apps}
+involvedObject: {kind: ScaledObject, namespace: apps, name: bad-query}
+reason: KEDAScalerFailed
+type: Warning
+message: "error inspecting prometheus metrics: bad_data: 1:31: parse error: unclosed left parenthesis"
+lastTimestamp: "2026-12-05T11:50:00Z"
+---
+apiVersion: v1
+kind: Event
+metadata: {name: good-query.old, namespace: apps}
+involvedObject: {kind: ScaledObject, namespace: apps, name: good-query}
+reason: KEDAScalerFailed
+type: Warning
+message: "an old failure, recovered since"
+lastTimestamp: "2026-12-04T08:00:00Z"
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: keda-hpa-web
+  namespace: apps
+  ownerReferences: [{apiVersion: keda.sh/v1alpha1, kind: ScaledObject, name: web, uid: 00000000-0000-0000-0000-000000000001}]
+spec: {scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: web}, maxReplicas: 10}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: web-extra, namespace: apps}
+spec: {scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: web}, maxReplicas: 5}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: other, namespace: apps}
+spec: {scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: other}, maxReplicas: 5}
+---
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata: {name: v1beta1.external.metrics.k8s.io}
+spec: {group: external.metrics.k8s.io, version: v1beta1, service: {name: keda-operator-metrics-apiserver, namespace: keda}}
+status:
+  conditions: [{type: Available, status: "False", reason: FailedDiscoveryCheck, message: "failing or missing response from https://192.0.2.10:6443"}]
+---
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata: {name: v1.apps}
+spec: {group: apps, version: v1}
+status:
+  conditions: [{type: Available, status: "True", reason: Local}]
