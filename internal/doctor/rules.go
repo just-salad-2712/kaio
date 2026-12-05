@@ -8,3 +8,8 @@ func Builtin() []Rule {
 	}
 	return rules
 }
+
+// AllRules returns every rule a finding can carry: the builtin rules and
+// platform.metrics-unavailable, reported in place of metric rules that
+// could not run.
+func AllRules() []Rule { return append(Builtin(), metricsUnavailable) }
