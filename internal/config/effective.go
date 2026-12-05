@@ -45,6 +45,9 @@ type EffectiveAddon struct {
 	// part of the printed configuration.
 	Images []compat.Image `json:"-"`
 	Values map[string]any `json:"values"`
+	// UserValues are the user's layers alone (valuesFiles, then values):
+	// what kaio-server's copy of kaio.yaml inlines (ADR-0018).
+	UserValues map[string]any `json:"-"`
 	// cert-manager only (spec 220): rendered as ClusterIssuers in the wiring phase.
 	DefaultIssuer string            `json:"defaultIssuer,omitempty"`
 	Issuers       []v1alpha1.Issuer `json:"issuers,omitempty"`
@@ -156,10 +159,12 @@ func computeEffective(doc *document, defs []addonDef, m *compat.Matrix) *Effecti
 			}
 		}
 		// Layer 5: valuesFiles, in order; layer 6: values.
+		ea.UserValues = map[string]any{}
 		for _, vf := range doc.valuesFiles[a.name] {
-			mergeInto(ea.Values, vf.values)
+			mergeInto(ea.UserValues, vf.values)
 		}
-		mergeInto(ea.Values, a.common.Values)
+		mergeInto(ea.UserValues, a.common.Values)
+		mergeInto(ea.Values, ea.UserValues)
 		if cm := s.Addons.CertManager; a.name == "cert-manager" && cm != nil {
 			ea.DefaultIssuer, ea.Issuers = cm.DefaultIssuer, cm.Issuers
 		}

@@ -4,7 +4,7 @@ title: "`kaio.yaml` configuration schema (v1alpha1)"
 status: implemented
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-001, ADR-0005, ADR-0006]
+related: [spec-001, ADR-0005, ADR-0006, ADR-0018]
 personas: [P1, P2, P4]
 use_cases: [UC1, UC2, UC3, UC5]
 ---
@@ -195,7 +195,12 @@ Initial codes: `E_YAML`, `E_SCHEMA_TYPE`, `E_SCHEMA_ENUM`, `E_SCHEMA_REQUIRED`,
 (a referenced path escapes the config directory, §5), `E_METRICS_SOURCE`.
 Spec 200 adds `E_DEPENDENCY_MISSING` (a `Hard` dependency is not enabled) and
 `E_INTERNAL` (a KAIO bug, never a problem in the file). Spec 500 adds
-`E_SERVER_AUTH`: `server.enabled` with an empty `server.auth.allowedGroups`. ADR-0014 adds
+`E_SERVER_AUTH`: `server.enabled` with an empty `server.auth.allowedGroups`. ADR-0018 adds
+`spec.server.image` (a reference by `@sha256:` digest), `E_SERVER_IMAGE` (the
+server is enabled, the build carries no image and `server.image` is unset, or
+the reference has no digest) and `E_SERVER_TLS` (`server.tls` sets both or
+neither of `secretName` and `certManager`, or `certManager` without an enabled
+cert-manager addon and `defaultIssuer`). ADR-0014 adds
 `E_LICENSE_DENIED`: an enabled addon, or a deployed component of it, has a
 license matched by `spec.policy.licenses.deny`. Matching is case-insensitive;
 a deprecated SPDX id such as `AGPL-3.0` matches its `-only` and `-or-later`

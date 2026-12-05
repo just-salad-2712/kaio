@@ -1094,6 +1094,10 @@
         "enabled": {
           "type": "boolean"
         },
+        "image": {
+          "description": "Image is the kaio-server image by digest (repository@sha256:...); release binaries default to the image of their release (ADR-0018).",
+          "type": "string"
+        },
         "ingress": {
           "$ref": "#/$defs/ServerIngress"
         },

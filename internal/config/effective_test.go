@@ -212,7 +212,7 @@ func lookup(m map[string]any, key string) (any, bool) {
 
 func TestEffectiveDefaults(t *testing.T) {
 	t.Parallel()
-	r := Validate([]byte(header+"spec:\n  delivery: {mode: gitops, argocd: {repoURL: https://git.example.com/r.git, path: p}}\n  server: {enabled: true, auth: {allowedGroups: [platform-team]}}\n  addons:\n    kyverno: {enabled: true}\n"), Options{})
+	r := Validate([]byte(header+"spec:\n  delivery: {mode: gitops, argocd: {repoURL: https://git.example.com/r.git, path: p}}\n  server: {enabled: true, image: "+testImage+", tls: {secretName: kaio-server-tls}, auth: {allowedGroups: [platform-team]}}\n  addons:\n    kyverno: {enabled: true}\n"), Options{})
 	if !r.OK() {
 		t.Fatal(dump(r.Diagnostics))
 	}

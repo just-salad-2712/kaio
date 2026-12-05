@@ -10,6 +10,8 @@ on:
       - "go.sum"
       - "internal/compat/matrix.yaml"
       - "test/e2e/**"
+      - "charts/**"
+      - "build/**"
       - "Makefile"
       - ".github/workflows/e2e.yml"
 
@@ -24,6 +26,8 @@ env:
   # kind and its default node image, pinned by version and digest.
   KIND_VERSION: v0.33.0
   KIND_NODE_IMAGE: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+  # Local registry for the kaio-server image built from this commit.
+  REGISTRY_IMAGE: docker.io/library/registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e
 
 jobs:
   kind:
@@ -41,6 +45,22 @@ jobs:
         run: go install "sigs.k8s.io/kind@${KIND_VERSION}"
       - name: Create cluster
         run: kind create cluster --name kaio-e2e --image "${KIND_NODE_IMAGE}" --config test/e2e/kind.yaml --wait 180s
+      - name: Local registry
+        # kind reads /etc/containerd/certs.d (kind >= 0.27): localhost:5001
+        # on the node is the registry container on the kind network.
+        run: |
+          docker run -d --restart=always -p 127.0.0.1:5001:5000 --name kind-registry "${REGISTRY_IMAGE}"
+          docker network connect kind kind-registry
+          for node in $(kind get nodes --name kaio-e2e); do
+            docker exec "$node" mkdir -p /etc/containerd/certs.d/localhost:5001
+            printf '[host."http://kind-registry:5000"]\n' | docker exec -i "$node" cp /dev/stdin /etc/containerd/certs.d/localhost:5001/hosts.toml
+          done
+      - name: kaio-server image
+        run: |
+          make image IMAGE=localhost:5001/kaio:e2e
+          docker push localhost:5001/kaio:e2e
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' localhost:5001/kaio:e2e | cut -d@ -f2)
+          echo "KAIO_E2E_SERVER_IMAGE=localhost:5001/kaio@${digest}" >> "$GITHUB_ENV"
       - name: e2e
         run: make e2e
         env:
@@ -52,3 +72,5 @@ jobs:
           kubectl get pods -A -o wide || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
           kubectl get clusterissuers,certificates -A -o wide || true
+          kubectl -n kaio-system describe pods -l app.kubernetes.io/name=kaio-server || true
+          kubectl -n kaio-system logs -l app.kubernetes.io/name=kaio-server --tail=80 || true

@@ -1,0 +1,59 @@
+# Values mirror spec.server of kaio.yaml (spec 500 §4.1). kaio apply sets
+# them; when installing the chart directly, set image.ref and config.
+
+image:
+  # Reference by digest (repository@sha256:...); tags are refused.
+  ref: ""
+  pullPolicy: IfNotPresent
+
+replicas: 2
+
+# The kaio.yaml the server reads (required). It must hold no secrets; kaio
+# apply writes a sanitized copy.
+config: ""
+
+# TLS Secret with tls.crt and tls.key (from cert-manager or your own).
+tls:
+  secretName: kaio-server-tls
+  # With an issuer, the chart creates a cert-manager Certificate for the
+  # Service names and dnsNames into secretName.
+  certManager:
+    issuer: ""
+    issuerKind: ClusterIssuer
+    dnsNames: []
+
+ports:
+  https: 8443
+  metrics: 9090
+
+# Role for the Prometheus service proxy (doctor metrics rules); empty when
+# metrics come from an external URL.
+metricsService:
+  namespace: ""
+  name: ""
+  port: 0
+
+networkPolicy:
+  enabled: true
+  # Egress to the Kubernetes API server: CIDRs of its endpoints and ports.
+  apiServer:
+    cidrs: []
+    ports: [443, 6443]
+  # Namespaces allowed to scrape the metrics port.
+  metricsFrom: []
+  # Further egress rules (NetworkPolicyEgressRule), e.g. an external
+  # Prometheus URL.
+  extraEgress: []
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+nodeSelector: {}
+tolerations: []
+# In gitops delivery mode, Argo CD's namespace: the server may get its
+# argocd-cm ConfigMap (doctor).
+argoCDNamespace: ""

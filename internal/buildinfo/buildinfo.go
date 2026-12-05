@@ -12,7 +12,14 @@ var (
 	version = ""
 	commit  = ""
 	date    = ""
+	// serverImage is the kaio-server image of this release by digest,
+	// stamped into release CLI builds (ADR-0018).
+	serverImage = ""
 )
+
+// ServerImage returns the kaio-server image stamped at release
+// (repository@sha256:...), or "" in development builds.
+func ServerImage() string { return serverImage }
 
 // Info describes the running binary.
 type Info struct {

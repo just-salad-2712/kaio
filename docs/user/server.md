@@ -1,8 +1,8 @@
 # kaio-server: the shared, read-only API (preview)
 
 `kaio server` runs kaio-server (spec 500): a read-only REST API and an MCP
-endpoint that a team shares, with doctor scans run in the background. The Helm
-chart installed by `spec.server.enabled: true` runs it in `kaio-system` (M8c);
+endpoint that a team shares, with doctor scans run in the background.
+`kaio apply` installs it in `kaio-system` when `spec.server.enabled: true`;
 you can also run it locally against a kubeconfig to try it.
 
 ```yaml
@@ -10,10 +10,38 @@ spec:
   server:
     enabled: true
     scanInterval: 10m
+    tls: {certManager: true}       # or {secretName: my-tls}
     auth:
       mode: kubernetes             # default; oidc arrives later
       allowedGroups: ["platform-team"]
 ```
+
+## Installing with `kaio apply`
+
+The `kaio-server` chart ships inside the `kaio` binary (ADR-0018), so
+installing needs no chart download; `plan`, `apply`, `status` and `uninstall`
+treat it as the component `server`, installed after the addons.
+
+- **Image.** Release builds know their signed image by digest. Development
+  builds must set `server.image: <repo>@sha256:<digest>` (tags are refused,
+  `E_SERVER_IMAGE`). `registry.imageMirror` applies as for addon images.
+- **TLS.** Set exactly one of `tls.certManager: true` (a Certificate from the
+  cert-manager addon's `defaultIssuer`, covering
+  `kaio-server.kaio-system.svc` and `ingress.host`) and `tls.secretName`
+  (your own `kubernetes.io/tls` Secret in `kaio-system`); otherwise
+  `E_SERVER_TLS`.
+- **What runs.** Two replicas with a PodDisruptionBudget, non-root,
+  read-only root filesystem, no capabilities, `RuntimeDefault` seccomp: the
+  pods pass the `restricted` Pod Security Standard. A NetworkPolicy allows
+  egress to DNS and the API server only, and metrics ingress from the
+  monitoring namespace.
+- **Permissions.** ServiceAccount `kaio-server` has its own ClusterRole (the
+  `kaio rbac` reader rules plus `create` on `tokenreviews`) and a Role in
+  `kaio-system` for its Lease and ConfigMaps. It has no Secret access and no
+  write anywhere else. With the monitoring addon it may also `get` the
+  Prometheus service proxy.
+- The server reads a copy of `kaio.yaml` from ConfigMap `kaio-server-config`,
+  with `valuesFiles` merged in and `knowledge` and `audit` removed.
 
 ```sh
 # Locally, plain HTTP on loopback only:

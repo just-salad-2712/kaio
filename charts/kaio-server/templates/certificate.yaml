@@ -1,0 +1,31 @@
+{{- with .Values.tls.certManager }}
+{{- if .issuer }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: kaio-server
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "kaio-server.labels" $ | nindent 4 }}
+spec:
+  secretName: {{ $.Values.tls.secretName }}
+  dnsNames:
+    - kaio-server
+    - kaio-server.{{ $.Release.Namespace }}
+    - kaio-server.{{ $.Release.Namespace }}.svc
+    - kaio-server.{{ $.Release.Namespace }}.svc.cluster.local
+    {{- range .dnsNames }}
+    - {{ . }}
+    {{- end }}
+  issuerRef:
+    group: cert-manager.io
+    kind: {{ .issuerKind | default "ClusterIssuer" }}
+    name: {{ .issuer }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+    - server auth
+{{- end }}
+{{- end }}
