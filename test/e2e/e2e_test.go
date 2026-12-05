@@ -21,6 +21,7 @@ import (
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/common"
 	chartv2 "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/kube"
 	release "helm.sh/helm/v4/pkg/release/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	authenticationv1 "k8s.io/api/authentication/v1"
@@ -338,7 +339,9 @@ func TestLifecycle(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := action.NewUninstall(cfg).Run("kaio-keda"); err != nil {
+		u := action.NewUninstall(cfg)
+		u.WaitStrategy = kube.HookOnlyStrategy
+		if _, err := u.Run("kaio-keda"); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -440,7 +443,7 @@ func (e *env) installForeignRelease(t *testing.T, ns, name string) {
 			"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: foreign\ndata:\n  owner: someone-else\n")}},
 	}
 	i := action.NewInstall(cfg)
-	i.ReleaseName, i.Namespace, i.CreateNamespace = name, ns, true
+	i.ReleaseName, i.Namespace, i.CreateNamespace, i.WaitStrategy = name, ns, true, kube.HookOnlyStrategy
 	if _, err := i.RunWithContext(context.Background(), ch, nil); err != nil {
 		t.Fatal(err)
 	}
