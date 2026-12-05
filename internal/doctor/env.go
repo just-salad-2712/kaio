@@ -15,6 +15,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
+	"github.com/just-salad-2712/kaio/internal/record"
 	"github.com/just-salad-2712/kaio/pkg/addon"
 )
 
@@ -45,6 +46,8 @@ type Env struct {
 	// Installed are the addon versions of the installation record, by
 	// addon name; empty when the platform is not installed.
 	Installed map[string]string
+	// Record is the installation record; nil when not installed.
+	Record *record.Record
 
 	mu    sync.Mutex
 	cache map[string]listResult

@@ -3,9 +3,12 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -59,7 +62,7 @@ func (f evalFinding) evidence() string {
 func (e *env) doctorAt(t *testing.T, cfg, kubeconfig string, ahead time.Duration, args ...string) []evalFinding {
 	t.Helper()
 	at := time.Now().Add(ahead).UTC().Format(time.RFC3339)
-	code, out, stderr := e.kaio(append([]string{"doctor", "-f", cfg, "-o", "json", "--kubeconfig", kubeconfig, "--assume-time", at}, args...)...)
+	code, out, stderr := e.kaioQuiet(t, append([]string{"doctor", "-f", cfg, "-o", "json", "--kubeconfig", kubeconfig, "--assume-time", at}, args...)...)
 	var rep struct {
 		Findings []evalFinding
 		Errors   []struct{ Rule, Error string }
@@ -78,7 +81,7 @@ func (e *env) doctorAt(t *testing.T, cfg, kubeconfig string, ahead time.Duration
 func (e *env) expect(t *testing.T, cfg, kubeconfig string, ahead time.Duration, id, kind, ns, name string, snippets ...string) evalFinding {
 	t.Helper()
 	var got evalFinding
-	e.eventually(id+" on "+kind+" "+ns+"/"+name, func(context.Context) (bool, error) {
+	poll(t, id+" on "+kind+" "+ns+"/"+name, func(context.Context) (bool, error) {
 		var seen []string
 		for _, f := range e.doctorAt(t, cfg, kubeconfig, ahead) {
 			if f.on(kind, ns, name) {
@@ -191,7 +194,7 @@ spec:
     spec: {containers: [{name: app, image: `+pauseImage+`, securityContext: {privileged: true}}]}`)
 
 	t.Run("E1 certificate expiring in 3 days", func(t *testing.T) {
-		e.eventually("Certificate e1-expiring Ready", e.ready("Certificate", evalNS, "e1-expiring"))
+		poll(t, "Certificate e1-expiring Ready", e.ready("Certificate", evalNS, "e1-expiring"))
 		f := e.expect(t, cfg, kubeconfig, 0, "cert-manager.certificate-expiring", "Certificate", evalNS, "e1-expiring")
 		if f.Severity != "high" {
 			t.Errorf("severity %s, want high", f.Severity)
@@ -238,6 +241,20 @@ metadata: {name: e9-pod, namespace: kaio-eval}
 spec:
   containers: [{name: app, image: `+pauseImage+`}]
   volumes: [{name: data, persistentVolumeClaim: {claimName: e9-data}}]`)
+		poll(t, "PV kaio-eval-e9 Bound", e.pvPhase("kaio-eval-e9", corev1.VolumeBound))
+		poll(t, "e9-pod unschedulable", func(ctx context.Context) (bool, error) {
+			p := &corev1.Pod{}
+			if err := e.c.Get(ctx, client.ObjectKey{Namespace: evalNS, Name: "e9-pod"}, p); err != nil {
+				return false, err
+			}
+			for _, c := range p.Status.Conditions {
+				if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse {
+					t.Logf("e9-pod: PodScheduled=False %s: %s", c.Reason, c.Message)
+					return true, nil
+				}
+			}
+			return false, fmt.Errorf("phase %s, conditions %+v", p.Status.Phase, p.Status.Conditions)
+		})
 		e.expect(t, cfg, kubeconfig, 0, "storage.volume-node-affinity-conflict", "Pod", evalNS, "e9-pod", "zone-nowhere")
 	})
 
@@ -261,11 +278,11 @@ spec:
 kind: PersistentVolumeClaim
 metadata: {name: e10-data, namespace: kaio-eval}
 spec: {storageClassName: kaio-eval-static, volumeName: kaio-eval-e10, accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}`)
-		e.eventually("PV kaio-eval-e10 Bound", e.pvPhase("kaio-eval-e10", corev1.VolumeBound))
+		poll(t, "PV kaio-eval-e10 Bound", e.pvPhase("kaio-eval-e10", corev1.VolumeBound))
 		if err := e.c.Delete(ctx, &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Namespace: evalNS, Name: "e10-data"}}); err != nil {
 			t.Fatal(err)
 		}
-		e.eventually("PV kaio-eval-e10 Released", e.pvPhase("kaio-eval-e10", corev1.VolumeReleased))
+		poll(t, "PV kaio-eval-e10 Released", e.pvPhase("kaio-eval-e10", corev1.VolumeReleased))
 		e.expect(t, cfg, kubeconfig, 25*time.Hour, "storage.pv-released-orphan", "PersistentVolume", "", "kaio-eval-e10", "Retain")
 	})
 
@@ -291,13 +308,26 @@ spec: {storageClassName: kaio-eval-missing, accessModes: [ReadWriteOnce], resour
 	t.Run("E5 Kyverno policy reports a privileged Deployment", func(t *testing.T) {
 		e.expectEvidence(t, cfg, kubeconfig, "kyverno.policyreport-failures", "Deployment kaio-eval/e5-privileged", "Privileged mode is disallowed")
 	})
+
+	// Last: a later step's apply prunes this wiring object anyway.
+	t.Run("drift: a wiring object deleted outside KAIO", func(t *testing.T) {
+		sm := &unstructured.Unstructured{}
+		sm.SetAPIVersion("monitoring.coreos.com/v1")
+		sm.SetKind("ServiceMonitor")
+		sm.SetNamespace("keda")
+		sm.SetName("kaio-keda-operator")
+		if err := e.c.Delete(ctx, sm); err != nil {
+			t.Fatal(err)
+		}
+		e.expect(t, cfg, kubeconfig, 0, "platform.addon-drift", "ServiceMonitor", "keda", "kaio-keda-operator", "it was deleted")
+	})
 }
 
 // expectEvidence waits until a finding of rule id has evidence containing
 // every snippet, for rules whose resource is the policy, not the object.
 func (e *env) expectEvidence(t *testing.T, cfg, kubeconfig, id string, snippets ...string) {
 	t.Helper()
-	e.eventually(id+" naming "+snippets[0], func(context.Context) (bool, error) {
+	poll(t, id+" naming "+snippets[0], func(context.Context) (bool, error) {
 		for _, f := range e.doctorAt(t, cfg, kubeconfig, 0) {
 			if f.ID != id || f.Remediation == "" {
 				continue
@@ -322,4 +352,41 @@ func (e *env) pvPhase(name string, phase corev1.PersistentVolumePhase) func(cont
 		}
 		return pv.Status.Phase == phase, fmt.Errorf("phase %s", pv.Status.Phase)
 	}
+}
+
+// poll waits for cond like env.eventually, failing t (not the parent test).
+func poll(t *testing.T, what string, cond func(context.Context) (bool, error)) {
+	t.Helper()
+	deadline := time.Now().Add(waitTimeout)
+	var last error
+	for time.Now().Before(deadline) {
+		ok, err := cond(context.Background())
+		if ok {
+			return
+		}
+		last = err
+		time.Sleep(3 * time.Second)
+	}
+	t.Fatalf("timed out waiting for %s (last error: %v)", what, last)
+}
+
+// kaioQuiet runs the binary like env.kaio but logs its output only when it
+// fails: doctor is polled and its JSON is large.
+func (e *env) kaioQuiet(t *testing.T, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Getenv("KAIO_BIN"), args...)
+	cmd.Dir = e.dir
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	code = cmd.ProcessState.ExitCode()
+	if err != nil && code < 0 {
+		t.Fatalf("kaio %v: %v", args, err)
+	}
+	if code != 0 {
+		t.Logf("kaio %s → exit %d\n%s%s", strings.Join(args, " "), code, out.String(), errOut.String())
+	}
+	return code, out.String(), errOut.String()
 }

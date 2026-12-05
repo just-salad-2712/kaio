@@ -98,6 +98,7 @@ Exit codes: 0 no finding at or above --fail-on (or no --fail-on), 1 error,
 			rec, err := record.Load(ctx, s.readStore(), s.platform)
 			switch {
 			case err == nil:
+				env.Record = rec
 				for _, a := range rec.Addons {
 					env.Installed[a.Name] = a.Version
 				}

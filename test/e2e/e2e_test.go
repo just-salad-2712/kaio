@@ -603,7 +603,7 @@ func TestAllAddons(t *testing.T) {
 				if !shortCerts {
 					t.Errorf("unexpected %s %s", f.Severity, f.ID)
 				}
-			case "platform.image-not-pinned", "cert-manager.webhook-unavailable", "keda.metrics-apiserver-unavailable", "platform.version-incompatible",
+			case "platform.image-not-pinned", "platform.addon-drift", "cert-manager.webhook-unavailable", "keda.metrics-apiserver-unavailable", "platform.version-incompatible",
 				// The reader reaches Prometheus through the service proxy (spec 200 §4.9).
 				"platform.metrics-unavailable":
 				t.Errorf("healthy platform reports %s", f.ID)

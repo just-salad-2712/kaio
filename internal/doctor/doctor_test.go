@@ -23,6 +23,7 @@ import (
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
 	"github.com/just-salad-2712/kaio/internal/kube"
+	"github.com/just-salad-2712/kaio/internal/record"
 )
 
 // now is the fixed time fixtures are written against.
@@ -96,6 +97,10 @@ func (f *fakeReader) List(_ context.Context, list client.ObjectList, opts ...cli
 		return kube.ErrSecretAccess
 	}
 	key := l.GetAPIVersion() + "/" + kind
+	if key == "v1/ConfigMap" {
+		// The reader may list ConfigMaps only in the KAIO namespace.
+		return apierrors.NewForbidden(schema.GroupResource{Resource: "configmaps"}, "", nil)
+	}
 	if !f.served[key] {
 		return &meta.NoKindMatchError{GroupKind: schema.GroupKind{Group: gvk.Group, Kind: kind}}
 	}
@@ -194,6 +199,19 @@ func TestRules(t *testing.T) {
 		return func(e *Env) { e.APIServerCertNotAfter = now.Add(d) }
 	}
 	day := 24 * time.Hour
+	recorded := func(e *Env) {
+		e.Record = &record.Record{
+			Addons: []record.Addon{
+				{Name: "keda", Releases: []record.Release{{Name: "kaio-keda", Namespace: "keda", Chart: record.Chart{Name: "keda", Version: "2.18.0"}}}},
+				{Name: "cert-manager", Releases: []record.Release{{Name: "kaio-cert-manager", Namespace: "cert-manager", Chart: record.Chart{Name: "cert-manager", Version: "v1.19.1"}}}},
+			},
+			Wiring: []record.ObjectRef{
+				{APIVersion: "monitoring.coreos.com/v1", Kind: "ServiceMonitor", Namespace: "keda", Name: "kaio-keda-operator"},
+				{APIVersion: "monitoring.coreos.com/v1", Kind: "PrometheusRule", Namespace: "keda", Name: "kaio-keda"},
+				{APIVersion: "v1", Kind: "ConfigMap", Namespace: "keda", Name: "kaio-prometheus"},
+			},
+		}
+	}
 	for _, c := range []struct {
 		id, file string
 		mod      func(*Env)
@@ -232,6 +250,10 @@ func TestRules(t *testing.T) {
 		{"platform.control-plane-cert-expiring", "platform.yaml", certIn(60 * day), nil},
 		{"platform.control-plane-cert-expiring", "platform.yaml", nil, nil},
 		{"platform.control-plane-cert-expiring", "managed.yaml", certIn(3 * day), nil},
+		// A deleted wiring object and a helm upgrade outside KAIO; ConfigMaps
+		// outside the KAIO namespace are not visible to the reader.
+		{"platform.addon-drift", "drift.yaml", recorded, []string{"medium Deployment/keda/kaio-keda-operator", "medium PrometheusRule/keda/kaio-keda"}},
+		{"platform.addon-drift", "drift.yaml", nil, nil},
 		// 210-AC10: argocd-cm without the Application health check.
 		{"gitops.argocd-app-health-disabled", "gitops.yaml", gitops("argocd"), []string{"medium ConfigMap/argocd/argocd-cm"}},
 		{"gitops.argocd-app-health-disabled", "gitops.yaml", gitops("argocd-ok"), nil},

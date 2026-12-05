@@ -104,6 +104,13 @@ Initial rules (≥ 20):
 | platform | `version-incompatible`, `image-not-pinned`, `addon-drift`, `ingress-nginx-retired` |
 | security (`--security`) | `rbac-wildcard`, `cluster-admin-binding`, `psa-not-enforced`, `privileged-container`, `default-sa-automount` |
 
+`addon-drift` compares the cluster with the installation record using only
+what `kaio-reader` can see (Helm's release storage is in Secrets): a recorded
+wiring object that is gone, or a workload of a recorded release whose
+`helm.sh/chart` label names another version of that chart (a `helm upgrade`
+outside KAIO). Wiring the reader cannot list (ConfigMaps outside the KAIO
+namespace) is not checked.
+
 ### 4.5 MCP (stdio, read-only)
 Tools: `kaio_list_addons`, `kaio_status`, `kaio_doctor`, `kaio_plan`,
 `kaio_explain_finding`, `kaio_search_knowledge`, `kaio_get_runbook`.

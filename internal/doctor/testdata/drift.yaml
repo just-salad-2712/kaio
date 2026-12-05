@@ -1,0 +1,33 @@
+# keda: upgraded with helm outside KAIO (chart label differs from the record).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kaio-keda-operator
+  namespace: keda
+  labels: {helm.sh/chart: keda-2.99.0}
+  annotations: {meta.helm.sh/release-name: kaio-keda, meta.helm.sh/release-namespace: keda}
+spec: {replicas: 1, template: {spec: {containers: [{name: keda, image: registry.example.com/keda@sha256:0000000000000000000000000000000000000000000000000000000000000000}]}}}
+---
+# cert-manager: as recorded.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kaio-cert-manager
+  namespace: cert-manager
+  labels: {helm.sh/chart: cert-manager-v1.19.1}
+  annotations: {meta.helm.sh/release-name: kaio-cert-manager, meta.helm.sh/release-namespace: cert-manager}
+spec: {replicas: 1, template: {spec: {containers: [{name: cm, image: registry.example.com/cm@sha256:0000000000000000000000000000000000000000000000000000000000000000}]}}}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: {name: kaio-keda-operator, namespace: keda}
+---
+# A subchart of the keda release: not the keda chart.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kaio-keda-addons
+  namespace: keda
+  labels: {helm.sh/chart: keda-add-ons-http-0.9.0}
+  annotations: {meta.helm.sh/release-name: kaio-keda, meta.helm.sh/release-namespace: keda}
+spec: {replicas: 1, template: {spec: {containers: [{name: a, image: registry.example.com/a@sha256:0000000000000000000000000000000000000000000000000000000000000000}]}}}

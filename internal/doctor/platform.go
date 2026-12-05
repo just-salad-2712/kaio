@@ -44,6 +44,12 @@ func platformRules() []Rule {
 			Run:         controlPlaneCertExpiring,
 		},
 		{
+			ID: "platform.addon-drift", Severity: Medium,
+			Summary:     "The cluster no longer matches the last kaio apply: a wiring object is missing, or an addon's workloads run a chart version other than the installed one.",
+			Remediation: "Run `kaio plan` to see the difference, then `kaio apply` to restore the recorded state. Changes made with helm or kubectl outside KAIO are overwritten.",
+			Run:         addonDrift,
+		},
+		{
 			ID: "platform.ingress-nginx-retired", Severity: High,
 			Summary:     "The community ingress-nginx controller runs; it was retired in March 2026 and gets no security fixes.",
 			Remediation: "Migrate to a Gateway API implementation; follow the runbook kaio://knowledge/runbooks/ingress-nginx-to-gateway-api.",
@@ -89,6 +95,7 @@ type workload struct {
 	spec                  corev1.PodSpec
 	// ready and want are the ready and desired pod counts.
 	ready, want int32
+	annotations map[string]string
 }
 
 func (e *Env) workloads(ctx context.Context) ([]workload, error) {
@@ -98,21 +105,21 @@ func (e *Env) workloads(ctx context.Context) ([]workload, error) {
 		return nil, err
 	}
 	for _, d := range deps {
-		out = append(out, workload{"Deployment", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec, d.Status.ReadyReplicas, replicas(d.Spec.Replicas)})
+		out = append(out, workload{"Deployment", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec, d.Status.ReadyReplicas, replicas(d.Spec.Replicas), d.Annotations})
 	}
 	dss, err := ListAs[appsv1.DaemonSet](ctx, e, "apps/v1", "DaemonSet")
 	if err != nil {
 		return nil, err
 	}
 	for _, d := range dss {
-		out = append(out, workload{"DaemonSet", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec, d.Status.NumberReady, d.Status.DesiredNumberScheduled})
+		out = append(out, workload{"DaemonSet", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec, d.Status.NumberReady, d.Status.DesiredNumberScheduled, d.Annotations})
 	}
 	sts, err := ListAs[appsv1.StatefulSet](ctx, e, "apps/v1", "StatefulSet")
 	if err != nil {
 		return nil, err
 	}
 	for _, s := range sts {
-		out = append(out, workload{"StatefulSet", s.Namespace, s.Name, s.Labels, s.Spec.Template.Spec, s.Status.ReadyReplicas, replicas(s.Spec.Replicas)})
+		out = append(out, workload{"StatefulSet", s.Namespace, s.Name, s.Labels, s.Spec.Template.Spec, s.Status.ReadyReplicas, replicas(s.Spec.Replicas), s.Annotations})
 	}
 	return out, nil
 }
