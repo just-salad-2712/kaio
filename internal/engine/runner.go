@@ -9,6 +9,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	"github.com/just-salad-2712/kaio/internal/addons/server"
 	"github.com/just-salad-2712/kaio/internal/errs"
 	"github.com/just-salad-2712/kaio/internal/record"
 	"github.com/just-salad-2712/kaio/pkg/addon"
@@ -177,7 +178,29 @@ func (r *Runner) Apply(ctx context.Context, d *Desired, p *Plan) (err error) {
 	}
 	r.audit(ctx, store.AuditEvent{Command: "apply", Platform: d.Platform, PlanHash: p.Hash, Result: store.AuditStarted})
 	rels := desiredReleases(d)
+	// The wiring phase runs before the built-in server, whose Certificate
+	// needs the ClusterIssuers (ADR-0018), or last when there is none.
+	wired := false
+	applyWiring := func() error {
+		wired = true
+		if p.Wiring.Action == Unchanged {
+			return nil
+		}
+		if err := r.Cluster.ApplyObjects(ctx, d.Wiring); err != nil {
+			r.audit(ctx, store.AuditEvent{Command: "apply", Platform: d.Platform, PlanHash: p.Hash, Addon: "wiring", Result: store.AuditFailure})
+			return fmt.Errorf("wiring: %w", err)
+		}
+		if err := r.Cluster.DeleteObjects(ctx, p.Wiring.Prune); err != nil {
+			return fmt.Errorf("prune wiring: %w", err)
+		}
+		return nil
+	}
 	for i, c := range p.Releases {
+		if c.Addon == server.Name && !wired {
+			if err := applyWiring(); err != nil {
+				return err
+			}
+		}
 		if err := r.applyRelease(ctx, c, rels[c.Namespace+"/"+c.Release]); err != nil {
 			r.audit(ctx, store.AuditEvent{Command: "apply", Platform: d.Platform, PlanHash: p.Hash, Result: store.AuditFailure, Code: string(errs.CodeOf(err))})
 			return err
@@ -190,13 +213,9 @@ func (r *Runner) Apply(ctx context.Context, d *Desired, p *Plan) (err error) {
 			}
 		}
 	}
-	if p.Wiring.Action != Unchanged {
-		if err := r.Cluster.ApplyObjects(ctx, d.Wiring); err != nil {
-			r.audit(ctx, store.AuditEvent{Command: "apply", Platform: d.Platform, PlanHash: p.Hash, Addon: "wiring", Result: store.AuditFailure})
-			return fmt.Errorf("wiring: %w", err)
-		}
-		if err := r.Cluster.DeleteObjects(ctx, p.Wiring.Prune); err != nil {
-			return fmt.Errorf("prune wiring: %w", err)
+	if !wired {
+		if err := applyWiring(); err != nil {
+			return err
 		}
 	}
 	nr := NewRecord(d, p, r.KAIOVersion)

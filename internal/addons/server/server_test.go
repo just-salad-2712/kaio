@@ -207,6 +207,16 @@ func TestChartRBAC(t *testing.T) {
 	if find(objs, "Role", "kaio-server-argocd") != nil {
 		t.Error("argocd Role outside gitops mode")
 	}
+	// Without the monitoring addon there is no Prometheus Service, and no
+	// Role in a namespace that may not exist.
+	r := load(t, strings.Replace(strings.Replace(base, "TLS", "{certManager: true}", 1), "    monitoring: {enabled: true}\n", "", 1))
+	rel, err := server.Render(r.Platform, r.Effective)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := rel.Values["metricsService"]; ok {
+		t.Errorf("metricsService without monitoring: %v", rel.Values["metricsService"])
+	}
 }
 
 func toYAML(v any) string {

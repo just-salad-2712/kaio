@@ -22,6 +22,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
+	"github.com/just-salad-2712/kaio/internal/addons/server"
 	"github.com/just-salad-2712/kaio/internal/config"
 	"github.com/just-salad-2712/kaio/internal/engine"
 	"github.com/just-salad-2712/kaio/internal/errs"
@@ -47,6 +48,9 @@ const IndexFile = "kaio-render.txt"
 
 // WiringWave is the sync-wave of the final wiring phase.
 const WiringWave = 90
+
+// ServerWave is the sync-wave of the built-in kaio-server, after wiring.
+const ServerWave = 95
 
 // Options configure Render.
 type Options struct {
@@ -106,7 +110,12 @@ func Render(ctx context.Context, d *engine.Desired, eff *config.Effective, o Opt
 				objs = append(objs, namespace(a.Namespace, d.Platform))
 				slices.SortStableFunc(objs, compareObjects)
 			}
-			units = append(units, unit{wave: layer*10 + i, name: strings.TrimPrefix(r.Name, "kaio-"), namespace: r.Namespace, objects: objs})
+			wave := layer*10 + i
+			if a.Name == server.Name {
+				// After the wiring: its Certificate needs the issuers (ADR-0018).
+				wave = ServerWave + i
+			}
+			units = append(units, unit{wave: wave, name: strings.TrimPrefix(r.Name, "kaio-"), namespace: r.Namespace, objects: objs})
 		}
 		if objs := d.Early[a.Name]; len(objs) > 0 {
 			for _, ob := range objs {

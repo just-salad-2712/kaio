@@ -79,7 +79,7 @@ func Render(cfg *v1alpha1.Platform, eff *config.Effective) (addon.HelmRelease, e
 		"config":   string(conf),
 		"tls":      tlsValues(cfg, s),
 	}
-	if m := rbac.MetricsFor(cfg); m != nil {
+	if m := metricsService(cfg, eff); m != nil {
 		values["metricsService"] = map[string]any{"namespace": m.Namespace, "name": m.Name, "port": int64(m.Port)}
 	}
 	if d := eff.Spec.Delivery; d.Mode == v1alpha1.DeliveryGitOps && d.ArgoCD != nil {
@@ -92,6 +92,23 @@ func Render(cfg *v1alpha1.Platform, eff *config.Effective) (addon.HelmRelease, e
 		Name: Release, Namespace: Namespace, Values: values,
 		Chart: addon.ChartRef{Name: chart.Name, Repo: chart.Repo, Version: chart.Version, Digest: chart.Digest},
 	}, nil
+}
+
+// metricsService is the Prometheus Service the server reads through the
+// API server proxy: an external serviceRef, or KAIO's monitoring addon
+// when it is enabled. Otherwise there is none, and no Role for it.
+func metricsService(cfg *v1alpha1.Platform, eff *config.Effective) *rbac.MetricsService {
+	m := rbac.MetricsFor(cfg)
+	if m == nil {
+		return nil
+	}
+	if mc := cfg.Spec.Metrics; mc != nil && mc.Source == v1alpha1.MetricsExternal {
+		return m
+	}
+	if mon, ok := eff.Spec.Addons["monitoring"]; ok && mon.Enabled {
+		return m
+	}
+	return nil
 }
 
 // tlsValues selects the TLS Secret: the referenced one, or one the chart's

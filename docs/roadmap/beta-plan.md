@@ -118,7 +118,8 @@ before merge · no code without an accepted spec (all beta specs are accepted).
   the metrics/probe port is plain HTTP behind the NetworkPolicy. Store ConfigMaps carry
   `kaio.io/store-group` so a prefix List is selected on the API server (ADR-0017).
 - 2026-12-05 — M8c (ADR-0018): the kaio-server chart is embedded in the binary and installed
-  last as component `server`; its ClusterRole `kaio-server` is generated from the reader
+  last as component `server`, after the wiring phase (gitops: sync-wave 95), because its
+  Certificate needs the ClusterIssuers; its metrics Role exists only with a Prometheus source; its ClusterRole `kaio-server` is generated from the reader
   rules (not bound to `kaio-reader`), and in `kubernetes` mode it gets no Secret access
   (TLS is mounted); the chart renders the cert-manager `Certificate`. Spec 100 gains
   `server.image`, `E_SERVER_IMAGE` and `E_SERVER_TLS`; 500-AC13 is checked on kind with the
