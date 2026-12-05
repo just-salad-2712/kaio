@@ -55,10 +55,10 @@ func (s *server) addResources(srv *mcp.Server) {
 				data.RuleErrors = append(data.RuleErrors, RuleError{Rule: e.Rule, Error: Untrusted(e.Error)})
 			}
 			var items []Item
-			used := jsonSize(envelope(data, nil))
+			used := jsonSize(NewEnvelope(data, nil))
 			truncated := false
 			for i, f := range rep.Findings {
-				fd, its := findingData(i+1, f)
+				fd, its := SplitFinding(i+1, f)
 				n := jsonSize(fd) + jsonSize(its)
 				if i > 0 && used+n > pageBudget {
 					truncated = true
@@ -68,7 +68,7 @@ func (s *server) addResources(srv *mcp.Server) {
 				data.Findings = append(data.Findings, fd)
 				items = append(items, its...)
 			}
-			env := envelope(data, items)
+			env := NewEnvelope(data, items)
 			env.Truncated = truncated
 			env, err = redactValue(env)
 			if err != nil {
@@ -105,7 +105,7 @@ func textResource(uri, mime, text string) *mcp.ReadResourceResult {
 // resourceError reports a failed read as a JSON-RPC error carrying the
 // tool error's code and message.
 func (s *server) resourceError(ctx context.Context, err error) error {
-	e := toError(ctx, err)
+	e := ToError(ctx, err)
 	setCode(ctx, e.Code)
 	return fmt.Errorf("%s: %s", e.Code, e.Message)
 }

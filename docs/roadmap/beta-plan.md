@@ -20,7 +20,7 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 | M5b | GitOps render | `delivery.mode: gitops`, `kaio render --format argocd\|manifests`, `--verify-artifacts`, secret scan on output, `E_GITOPS_MODE` (spec 210, ADR-0009); issuers in last sync-wave | 210-AC1…AC8, AC10; 100-AC9 (amended); 220-AC9 | ✅ done except AC4 (+ AC1 schema check) — Argo CD on kind, follow-up; AC10 with M6 doctor |
 | M6 | Doctor | finding model, ≥20 rules (incl. spec 220 `cert-manager.*` + renewal + control-plane cert expiry, spec 230 `storage.*` + rightsizing/cost), `--security`, SARIF, `--fail-on`; eval scenarios E1–E5, E8–E11 | 001-AC7…AC9; 220-AC6, AC7, AC10, AC11; 230-AC6, AC10, AC12…AC15 | ✅ done (follow-ups: 220-AC6/AC7, 230-AC10 audit-log half, 230-AC5, 210-AC4). M6a: finding model, rule registry, `kaio doctor` (table/json/yaml/sarif, `--fail-on`, `--security`, `--addon`), 24 cert-manager/keda/kyverno/platform/security rules; M6b: 11 object-based `storage.*` rules; M6c: Prometheus client (service proxy), 3 `monitoring.*`, 4 metric `storage.*`, 3 `cost.*` rules; M6d: `platform.control-plane-cert-expiring` (from the client's TLS handshakes), `gitops.argocd-app-health-disabled` + `kaio-reader-argocd` Role (210-AC10), SARIF validated against the OASIS schema (001-AC8), no volume deletes (230-AC10 static half), kind e2e with 5-day control-plane certs (220-AC11), eval scenarios E1–E5, E8–E11 on kind (001-AC7, 230-AC6); M6e: `platform.addon-drift` (the last §4.4 rule). Remaining (follow-ups): 220-AC6/AC7 (API audit log, HTTP-01 on kind), 230-AC10 audit-log half |
 | M7 | Knowledge + MCP | embedded knowledge pack, BM25, local runbooks; MCP stdio tools, envelope, sanitization, audit; E6/E7 | 001-AC11…AC16; 300-AC1…AC10 | ✅ M7a: knowledge pack (a document per rule, merged with the rule registry; 9 runbooks), in-memory BM25 (ADR-0016), local runbooks (`--knowledge-dir`, `spec.knowledge.dirs`), `kaio knowledge search` (001-AC16). M7b: `kaio mcp serve` (stdio) — 8 read-only tools, 4 resources, 2 prompts, envelope with untrusted `clusterData`, sanitization + redaction (`internal/redact`), cursor pagination, per-call audit (300-AC1, AC2, AC5, AC7–AC10; 001-AC15). M7c: e2e MCP sweep as the reader — E6 injection, E7 canary Secrets (MCP, audit, CLI), API server audit log shows no write or dry-run request (300-AC3, AC4, AC6; 001-AC10–AC14) |
-| M8 | kaio-server | server chart, hardening, leader-elected scans, REST API, MCP HTTP, OIDC/TokenReview auth, headers, rate limits | 500-AC1…AC5, AC8…AC13 | ⏳ |
+| M8 | kaio-server | server chart, hardening, leader-elected scans, REST API, MCP HTTP, OIDC/TokenReview auth, headers, rate limits | 500-AC1…AC5, AC8…AC13 | 🚧 M8a+b: ADR-0017 (`kaio server` in the same binary, stdlib HTTP, client-go leader election), chunked scan storage with retention (500-AC17), leader-elected scan loop, `auth.allowedGroups` + `E_SERVER_AUTH` (500-AC4); `kaio server`: TokenReview auth with `allowedGroups` (AC3), REST API and `/mcp` over streamable HTTP, security headers, request limits, per-identity rate limits (AC12), TLS 1.2+ with reload, plain HTTP only on loopback (AC10), audit to stdout and a per-replica ring, Prometheus metrics. Next: M8c chart, RBAC, engine install, kind e2e (AC1, AC2, AC8, AC9, AC13, AC15); M8d OIDC |
 | M9 | Web UI | templates + htmx pages (incl. Savings view, spec 230 §4.5), CSP, browser tests (XSS/CSP), accessibility | 500-AC6, AC7, AC14 | ⏳ |
 | M10 | Release | goreleaser, cosign keyless, SBOM, SLSA provenance, signed OCI chart `kaio-server` (spec 210 §4.6), quickstart doc tested in CI, threat-model checklist | 001-AC17, AC18; 210-AC9; 400-AC1…AC3 | ⏳ |
 | — | Beta tag | maintainer tags `v0.1.0-beta.1` on `release-0.1` (agents never tag) | ADR-0007 exit criteria | ⏳ |
@@ -108,6 +108,15 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 - 2026-12-05 — M7c: spec 001 AC12 — doctor and MCP share one cleaning pipeline
   (`redact.Clean`): escapes and invisible characters are removed (not replaced) and
   secrets are redacted in CLI output too; `kaio mcp serve` has the hidden `--assume-time`.
+
+- 2026-12-05 — M8a (ADR-0017): spec 500 — `allowedGroups` moves from `auth.oidc` to
+  `auth` (both modes), empty is `E_SERVER_AUTH` (spec 100 §4.7, AC4 amended); auth mode
+  defaults to `kubernetes`; the server may `create` `tokenreviews` (a review, not a write);
+  the image runs `kaio server`.
+- 2026-12-05 — M8b: spec 500 §4.3 — REST responses use the MCP envelope; finding IDs
+  are stable hashes of rule and resource; query parameters and error statuses defined;
+  the metrics/probe port is plain HTTP behind the NetworkPolicy. Store ConfigMaps carry
+  `kaio.io/store-group` so a prefix List is selected on the API server (ADR-0017).
 
 Post-beta items live in [`backlog-v0.2.md`](backlog-v0.2.md).
 

@@ -33,6 +33,11 @@ func (s *server) audit(next mcp.MethodHandler) mcp.MethodHandler {
 			Actor: s.opts.Actor, Command: "mcp " + method, Transport: s.opts.Transport, Result: store.AuditSuccess,
 			DurationMs: s.opts.Now().Sub(start).Milliseconds(), KAIOVersion: s.opts.Version,
 		}
+		// Over HTTP the authenticated identity is the actor (kaio server
+		// sets it as the token's user ID); over stdio, the OS user.
+		if ex := req.GetExtra(); ex != nil && ex.TokenInfo != nil && ex.TokenInfo.UserID != "" {
+			ev.Actor = ex.TokenInfo.UserID
+		}
 		ev.Tool, ev.ArgsHash = callTarget(req)
 		if ss, ok := req.GetSession().(*mcp.ServerSession); ok && ss.InitializeParams() != nil && ss.InitializeParams().ClientInfo != nil {
 			ci := ss.InitializeParams().ClientInfo

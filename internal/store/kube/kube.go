@@ -5,6 +5,8 @@ package kube
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -23,7 +25,11 @@ import (
 
 // Labels and annotations on store ConfigMaps.
 const (
-	LabelStore    = "kaio.io/store"
+	LabelStore = "kaio.io/store"
+	// LabelGroup holds the first two key segments, so List can select a
+	// prefix on the API server instead of reading every object (scan
+	// chunks are large).
+	LabelGroup    = "kaio.io/store-group"
 	AnnotationKey = "kaio.io/store-key"
 	dataKey       = "data"
 	// MaxSize keeps objects well below the 1 MiB ConfigMap limit.
@@ -57,12 +63,24 @@ func NewReader(rc addon.ReadClient, namespace string) *Store {
 // Name returns the ConfigMap name of key.
 func Name(key store.Key) string { return "kaio-" + strings.ReplaceAll(string(key), "/", "-") }
 
+// group is the LabelGroup value of key: its first two segments joined by
+// a dot, or their hash when that is longer than a label value may be.
+func group(key store.Key) string {
+	segs := strings.SplitN(string(key), "/", 3)
+	g := strings.Join(segs[:min(2, len(segs))], ".")
+	if len(g) > 63 {
+		sum := sha256.Sum256([]byte(g))
+		g = "h-" + hex.EncodeToString(sum[:16])
+	}
+	return g
+}
+
 func (s *Store) toConfigMap(o *store.Object) *corev1.ConfigMap {
 	cm := &corev1.ConfigMap{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: Name(o.Key), Namespace: s.ns, ResourceVersion: o.Version,
 			Labels: map[string]string{
-				LabelStore: "true", "app.kubernetes.io/managed-by": "kaio", "app.kubernetes.io/part-of": "kaio",
+				LabelStore: "true", LabelGroup: group(o.Key), "app.kubernetes.io/managed-by": "kaio", "app.kubernetes.io/part-of": "kaio",
 			},
 			Annotations: map[string]string{AnnotationKey: string(o.Key)},
 		},
@@ -135,10 +153,14 @@ func (s *Store) Get(ctx context.Context, key store.Key) (*store.Object, error) {
 // List implements store.Store; it pages through the namespace.
 func (s *Store) List(ctx context.Context, prefix store.Key, opts store.ListOptions) ([]store.Object, error) {
 	var out []store.Object
+	sel := client.MatchingLabels{LabelStore: "true"}
+	if strings.Count(string(prefix), "/") >= 1 {
+		sel[LabelGroup] = group(prefix)
+	}
 	cont := ""
 	for {
 		l := &corev1.ConfigMapList{}
-		err := s.r.List(ctx, l, client.InNamespace(s.ns), client.MatchingLabels{LabelStore: "true"},
+		err := s.r.List(ctx, l, client.InNamespace(s.ns), sel,
 			client.Limit(pageSize), client.Continue(cont))
 		if err != nil {
 			return nil, translate(err)

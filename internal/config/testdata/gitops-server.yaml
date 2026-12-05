@@ -24,11 +24,11 @@ spec:
       secretName: ""
     auth:
       mode: oidc
+      allowedGroups: ["platform-team"]
       oidc:
         issuerURL: https://idp.example.com
         clientID: kaio
         clientSecretRef: { name: kaio-oidc }
-        allowedGroups: ["platform-team"]
     ingress:
       enabled: false
       host: kaio.example.com

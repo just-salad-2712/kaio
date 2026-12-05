@@ -142,7 +142,7 @@ func (s *server) addTools(srv *mcp.Server) {
 			if err != nil {
 				return Envelope[Catalog]{}, err
 			}
-			return envelope(*c, nil), nil
+			return NewEnvelope(*c, nil), nil
 		}))
 	mcp.AddTool(srv, &mcp.Tool{Name: ToolStatus, Annotations: readOnly("Platform status"),
 		Description: "Show the installed addon versions and whether their workloads are ready, from KAIO's installation record."},
@@ -160,7 +160,7 @@ func (s *server) addTools(srv *mcp.Server) {
 			if err != nil {
 				return Envelope[PlanSummary]{}, err
 			}
-			return envelope(*p, nil), nil
+			return NewEnvelope(*p, nil), nil
 		}))
 	mcp.AddTool(srv, &mcp.Tool{Name: ToolValidate, Annotations: readOnly("Validate a config"),
 		Description: "Validate a kaio.yaml offline: every error with code, path, line and column. The config is not stored and its values are never echoed."},
@@ -183,7 +183,7 @@ func handle[In, T any](fn func(context.Context, In) (Envelope[T], error)) mcp.To
 			env, err = redactValue(env)
 		}
 		if err != nil {
-			e := toError(ctx, err)
+			e := ToError(ctx, err)
 			setCode(ctx, e.Code)
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: mustJSON(e)}}}, Envelope[T]{}, nil
 		}
@@ -191,7 +191,8 @@ func handle[In, T any](fn func(context.Context, In) (Envelope[T], error)) mcp.To
 	}
 }
 
-func toError(ctx context.Context, err error) *Error {
+// ToError maps err to a tool error with a stable code (spec 300 §4.4).
+func ToError(ctx context.Context, err error) *Error {
 	var e *Error
 	var ce *errs.Error
 	switch {
@@ -225,7 +226,7 @@ func (s *server) status(ctx context.Context, in statusInput) (Envelope[Status], 
 		}
 		st.Addons = st.Addons[i : i+1]
 	}
-	return envelope(*st, nil), nil
+	return NewEnvelope(*st, nil), nil
 }
 
 func (s *server) doctor(ctx context.Context, in doctorInput) (Envelope[DoctorData], error) {
@@ -273,10 +274,10 @@ func (s *server) doctor(ctx context.Context, in doctorInput) (Envelope[DoctorDat
 		data.RuleErrors = append(data.RuleErrors, RuleError{Rule: e.Rule, Error: Untrusted(e.Error)})
 	}
 	items := []Item{}
-	used := jsonSize(envelope(data, nil))
+	used := jsonSize(NewEnvelope(data, nil))
 	end := start
 	for ; end < len(all); end++ {
-		fd, its := findingData(end+1, all[end])
+		fd, its := SplitFinding(end+1, all[end])
 		n := jsonSize(fd) + jsonSize(its)
 		if end > start && used+n > pageBudget {
 			break
@@ -285,15 +286,15 @@ func (s *server) doctor(ctx context.Context, in doctorInput) (Envelope[DoctorDat
 		data.Findings = append(data.Findings, fd)
 		items = append(items, its...)
 	}
-	env := envelope(data, items)
+	env := NewEnvelope(data, items)
 	if end < len(all) {
 		env.NextCursor = encodeCursor(cursor{Key: hashKey(key), ID: id, Offset: end})
 	}
 	return env, nil
 }
 
-// findingData splits a finding into trusted data and untrusted items.
-func findingData(n int, f doctor.Finding) (FindingData, []Item) {
+// SplitFinding splits a finding into trusted data and untrusted items.
+func SplitFinding(n int, f doctor.Finding) (FindingData, []Item) {
 	fd := FindingData{
 		Ref: fmt.Sprintf("F%d", n), ID: f.ID, Severity: f.Severity.String(), Addon: f.Addon, Resource: f.Resource,
 		Message: doctor.Sanitize(f.Message), Evidence: []EvidenceData{}, Remediation: f.Remediation, KnowledgeRef: f.KnowledgeRef,
@@ -321,7 +322,7 @@ func (s *server) explain(_ context.Context, in explainInput) (Envelope[ExplainDa
 		return Envelope[ExplainData]{}, &Error{Code: ENotFound, Message: fmt.Sprintf("no rule %q", in.ID), Hint: "use the id field of a kaio_doctor finding, or kaio_search_knowledge"}
 	}
 	r := doctor.AllRules()[i]
-	return envelope(ExplainData{
+	return NewEnvelope(ExplainData{
 		Rule: r.ID, Severity: r.Severity.String(), Addon: r.Addon, Title: d.Title, URI: d.URI(), Version: d.Version, Sections: d.Sections,
 	}, nil), nil
 }
@@ -346,7 +347,7 @@ func (s *server) validate(_ context.Context, in validateInput) (Envelope[Validat
 		return Envelope[ValidateData]{}, &Error{Code: EInvalidCursor, Message: "the cursor is out of range"}
 	}
 	data := ValidateData{Valid: r.OK(), Errors: ds.Errors(), Warnings: len(ds) - ds.Errors(), Diagnostics: []config.Diagnostic{}}
-	used := jsonSize(envelope(data, nil))
+	used := jsonSize(NewEnvelope(data, nil))
 	end := start
 	for ; end < len(ds); end++ {
 		n := jsonSize(ds[end])
@@ -356,7 +357,7 @@ func (s *server) validate(_ context.Context, in validateInput) (Envelope[Validat
 		used += n
 		data.Diagnostics = append(data.Diagnostics, ds[end])
 	}
-	env := envelope(data, nil)
+	env := NewEnvelope(data, nil)
 	if end < len(ds) {
 		env.NextCursor = encodeCursor(cursor{Key: hashKey(key), Offset: end})
 	}
@@ -378,7 +379,7 @@ func (s *server) search(_ context.Context, in searchInput) (Envelope[SearchData]
 	if rs == nil {
 		rs = []knowledge.Result{}
 	}
-	return envelope(SearchData{Results: rs}, nil), nil
+	return NewEnvelope(SearchData{Results: rs}, nil), nil
 }
 
 func (s *server) runbook(_ context.Context, in runbookInput) (Envelope[RunbookData], error) {
@@ -411,7 +412,7 @@ func (s *server) runbook(_ context.Context, in runbookInput) (Envelope[RunbookDa
 		return Envelope[RunbookData]{}, &Error{Code: EInvalidCursor, Message: "the cursor is out of range"}
 	}
 	data := RunbookData{Addon: in.Addon, Title: d.Title, URI: d.URI(), Source: d.Source, Version: d.Version, TotalSections: len(sections), Sections: []knowledge.Section{}}
-	used := jsonSize(envelope(data, nil))
+	used := jsonSize(NewEnvelope(data, nil))
 	truncated := false
 	end := start
 	for ; end < len(sections); end++ {
@@ -427,7 +428,7 @@ func (s *server) runbook(_ context.Context, in runbookInput) (Envelope[RunbookDa
 		used += jsonSize(sec)
 		data.Sections = append(data.Sections, sec)
 	}
-	env := envelope(data, nil)
+	env := NewEnvelope(data, nil)
 	env.Truncated = truncated
 	if end < len(sections) {
 		env.NextCursor = encodeCursor(cursor{Key: hashKey(key), Offset: end})

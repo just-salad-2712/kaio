@@ -28,6 +28,7 @@ const (
 	EFileNotFound       Code = "E_FILE_NOT_FOUND"
 	EPathExternal       Code = "E_PATH_EXTERNAL"
 	EMetricsSource      Code = "E_METRICS_SOURCE"
+	EServerAuth         Code = "E_SERVER_AUTH"
 	EDependencyMissing  Code = "E_DEPENDENCY_MISSING"
 	EInternal           Code = "E_INTERNAL"
 	ELicenseDenied      Code = "E_LICENSE_DENIED"
@@ -70,7 +71,7 @@ func (c Code) Severity() Severity {
 var AllCodes = []Code{
 	EYAML, ESchemaType, ESchemaEnum, ESchemaRequired, EUnknownField, EUnknownAddon,
 	ENamespaceConflict, EVersionUnsupported, EK8sIncompatible, EValuesConflict,
-	ESecretInConfig, EUnsupported, EFileNotFound, EPathExternal, EMetricsSource,
+	ESecretInConfig, EUnsupported, EFileNotFound, EPathExternal, EMetricsSource, EServerAuth,
 	EDependencyMissing, EInternal, ELicenseDenied,
 	EIssuerDuplicate, EIssuerType, EIssuerDefaultUnknown, EIssuerACMEEmail,
 	EIssuerACMEStagingProd, EIssuerURL, WIssuerACMEAirgap,

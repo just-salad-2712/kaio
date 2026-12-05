@@ -312,10 +312,14 @@ const (
 	AuthKubernetes ServerAuthMode = "kubernetes"
 )
 
-// ServerAuth configures authentication.
+// ServerAuth configures authentication and authorization.
 type ServerAuth struct {
+	// Mode defaults to kubernetes (TokenReview).
 	Mode ServerAuthMode `json:"mode,omitempty" kaio:"enum=oidc|kubernetes"`
-	OIDC *OIDCSpec      `json:"oidc,omitempty"`
+	// AllowedGroups are the groups whose members may view (both modes);
+	// required when the server is enabled: there is no implicit allow-all.
+	AllowedGroups []string  `json:"allowedGroups,omitempty"`
+	OIDC          *OIDCSpec `json:"oidc,omitempty"`
 }
 
 // OIDCSpec configures OIDC login. The client secret is only referenced.
@@ -323,7 +327,6 @@ type OIDCSpec struct {
 	IssuerURL       string     `json:"issuerURL" kaio:"required,format=url"`
 	ClientID        string     `json:"clientID" kaio:"required"`
 	ClientSecretRef *ObjectRef `json:"clientSecretRef,omitempty"`
-	AllowedGroups   []string   `json:"allowedGroups,omitempty"`
 }
 
 // ServerIngress optionally exposes the server through an Ingress.
