@@ -152,22 +152,7 @@ func realConnect(ctx context.Context, f *clusterFlags, p *v1alpha1.Platform) (*c
 				}
 			}
 		}}
-	conn.ServiceProxy = func(svc rbac.MetricsService) prom.Getter {
-		return func(ctx context.Context, path string, params url.Values) ([]byte, error) {
-			p := map[string]string{}
-			for k, v := range params {
-				p[k] = v[0]
-			}
-			b, err := cs.CoreV1().Services(svc.Namespace).ProxyGet("http", svc.Name, strconv.Itoa(svc.Port), path, p).DoRaw(ctx)
-			if err != nil {
-				return nil, fmt.Errorf("service proxy %s/%s: %w", svc.Namespace, svc.ProxyName(), err)
-			}
-			if len(b) > prom.MaxResponse {
-				return nil, errors.New("response too large")
-			}
-			return b, nil
-		}
-	}
+	conn.ServiceProxy = serviceProxy(cs)
 	fetcher := &artifact.Fetcher{}
 	if dir, err := os.UserCacheDir(); err == nil {
 		fetcher.CacheDir = filepath.Join(dir, "kaio", "charts")
@@ -283,4 +268,27 @@ func gatherFacts(ctx context.Context, c addon.ReadClient, platform string) (addo
 	}
 	slices.Sort(f.ForeignCSIDrivers)
 	return f, nil
+}
+
+// serviceProxy reaches a Service through the API server service proxy. The
+// proxy name is <service>:<port> with no scheme (the API server defaults to
+// http), so that it equals the resourceNames entry of the kaio-reader-metrics
+// Role (spec 200 §4.8): with a scheme RBAC would see "http:<service>:<port>".
+func serviceProxy(cs kubernetes.Interface) func(svc rbac.MetricsService) prom.Getter {
+	return func(svc rbac.MetricsService) prom.Getter {
+		return func(ctx context.Context, path string, params url.Values) ([]byte, error) {
+			p := map[string]string{}
+			for k, v := range params {
+				p[k] = v[0]
+			}
+			b, err := cs.CoreV1().Services(svc.Namespace).ProxyGet("", svc.Name, strconv.Itoa(svc.Port), path, p).DoRaw(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("service proxy %s/%s: %w", svc.Namespace, svc.ProxyName(), err)
+			}
+			if len(b) > prom.MaxResponse {
+				return nil, errors.New("response too large")
+			}
+			return b, nil
+		}
+	}
 }
