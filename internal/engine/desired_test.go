@@ -12,6 +12,7 @@ import (
 
 	"github.com/just-salad-2712/kaio/internal/addons/registry"
 	"github.com/just-salad-2712/kaio/internal/config"
+	"github.com/just-salad-2712/kaio/pkg/addon"
 )
 
 func load(t *testing.T, file string) (*config.Result, *registry.Registry) {
@@ -37,7 +38,7 @@ func TestRenderGolden(t *testing.T) {
 			r, reg := load(t, f)
 			var first []byte
 			for i := range 20 {
-				d, err := Render(context.Background(), reg, r.Platform, r.Effective)
+				d, err := Render(context.Background(), reg, r.Platform, r.Effective, addon.ClusterFacts{})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -71,7 +72,7 @@ func TestRenderGolden(t *testing.T) {
 func TestRenderOrderAndLabels(t *testing.T) {
 	t.Parallel()
 	r, reg := load(t, "issuers-example.yaml")
-	d, err := Render(context.Background(), reg, r.Platform, r.Effective)
+	d, err := Render(context.Background(), reg, r.Platform, r.Effective, addon.ClusterFacts{})
 	if err != nil {
 		t.Fatal(err)
 	}

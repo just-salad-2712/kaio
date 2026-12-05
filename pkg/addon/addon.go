@@ -9,6 +9,7 @@ package addon
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/watch"
@@ -104,6 +105,31 @@ type RenderInput struct {
 	Charts []ChartRef
 	// Values are the merged Helm values (spec 100 §4.3).
 	Values map[string]any
+	// Facts are read-only observations of the target cluster; empty for
+	// offline renders.
+	Facts ClusterFacts
+}
+
+// ClusterFacts are read-only observations of the target cluster that change
+// what an addon renders, e.g. a CSI driver installed by someone else
+// (spec 230 §4.1). Render stays pure: facts are inputs, gathered by the
+// caller with the read-only client.
+type ClusterFacts struct {
+	// ForeignCSIDrivers are the CSIDriver names present in the cluster that
+	// KAIO did not install for this platform, sorted.
+	ForeignCSIDrivers []string `json:"foreignCSIDrivers,omitempty"`
+}
+
+// HasForeignCSIDriver reports whether a CSIDriver name was installed by
+// someone other than KAIO.
+func (f ClusterFacts) HasForeignCSIDriver(name string) bool {
+	return slices.Contains(f.ForeignCSIDrivers, name)
+}
+
+// Noter is implemented by addons that explain render decisions taken from
+// cluster facts; notes are shown in the plan.
+type Noter interface {
+	Notes(ctx context.Context, in RenderInput) []string
 }
 
 // HelmRelease is one Helm release to install.

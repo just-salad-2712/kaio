@@ -7,12 +7,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
+	storagev1 "k8s.io/api/storage/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -179,7 +181,11 @@ func open(ctx context.Context, f *clusterFlags, diag io.Writer) (*session, error
 	if err != nil {
 		return nil, fmt.Errorf("built-in addon registry: %w", err)
 	}
-	d, err := engine.Render(ctx, reg, r.Platform, r.Effective)
+	facts, err := gatherFacts(ctx, kube.NewReadClient(conn.Client), r.Platform.Metadata.Name)
+	if err != nil {
+		return nil, err
+	}
+	d, err := engine.Render(ctx, reg, r.Platform, r.Effective, facts)
 	if err != nil {
 		return nil, fmt.Errorf("render: %w", err)
 	}
@@ -231,3 +237,20 @@ func releaseCount(d *engine.Desired) int {
 
 var errNotApplier = errors.New("this identity cannot take the apply lock (create leases in " + rbac.DefaultSystemNamespace +
 	"); apply and uninstall need the applier identity, plan works read-only with kaio-reader")
+
+// gatherFacts reads the cluster facts render decisions depend on, with the
+// read-only client: CSIDrivers not installed by KAIO for this platform.
+func gatherFacts(ctx context.Context, c addon.ReadClient, platform string) (addon.ClusterFacts, error) {
+	var f addon.ClusterFacts
+	drivers := &storagev1.CSIDriverList{}
+	if err := c.List(ctx, drivers); err != nil {
+		return f, fmt.Errorf("list CSIDrivers: %w", err)
+	}
+	for _, d := range drivers.Items {
+		if d.Labels[engine.LabelPlatform] != platform {
+			f.ForeignCSIDrivers = append(f.ForeignCSIDrivers, d.Name)
+		}
+	}
+	slices.Sort(f.ForeignCSIDrivers)
+	return f, nil
+}

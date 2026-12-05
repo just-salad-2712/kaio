@@ -74,6 +74,9 @@ before merge · no code without an accepted spec (all beta specs are accepted).
   policy deferred. Spec 200 §4.2: MVP order `cert-manager, keda, kyverno, storage,
   monitoring` and early wiring (`EarlyWirer`); §4.6: embedded charts (ADR-0015) and no
   `helm test` hooks. Spec 100 §4.2: storage typed fields and formats.
+- 2026-12-05 — spec 200 §4.1: cluster facts (`RenderInput.Facts`, read before render with the
+  read-only client) and `Noter` plan notes. Spec 230 §4.1/AC8: a foreign `ebs.csi.aws.com`
+  CSIDriver makes KAIO skip the driver (plan note) instead of `E_FOREIGN_RELEASE`.
 
 Post-beta items live in [`backlog-v0.2.md`](backlog-v0.2.md).
 

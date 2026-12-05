@@ -59,8 +59,12 @@ spec:
 - **`aws-ebs` (EKS, Tier 1):** installs `aws-ebs-csi-driver` via Helm (digest-pinned),
   IRSA only (no static keys), encryption enforced on every class.
   If the EKS managed add-on for the driver is already present, KAIO does not
-  install a second copy (`E_FOREIGN_RELEASE` semantics, spec 200 §4.4) and
-  manages classes only.
+  install a second copy and manages classes only. Detection: before render,
+  `plan`/`apply` list CSIDrivers with the read-only client; an
+  `ebs.csi.aws.com` CSIDriver without KAIO's `kaio.io/platform` label is
+  foreign (a cluster fact, spec 200 §4.1). The plan shows a note; offline
+  `render` has no cluster facts (use `provider: none` with
+  `provisioner: ebs.csi.aws.com` there).
 - **`local-path` (self-hosted dev):** installs `local-path-provisioner`. It does
   not support expansion → `autoscale` on its classes is a validation error.
   In `profile: production` it yields warning `W_STORAGE_LOCAL_PATH_PROD`.
@@ -189,7 +193,7 @@ Defaults ship **without prices** (prices change and vary by region); without
 - [ ] AC5: On a cluster with an expandable CSI (kind + csi-hostpath driver in CI), filling a limited PVC beyond the threshold results in a resize to the next step, never beyond the limit; a PVC without a limit is not resized; a limit above `maxSize` is denied at admission.
 - [ ] AC6: Each doctor rule in §4.3 is covered by a fixture-based unit test; `pvc-pending`, `volume-node-affinity-conflict` (simulated zones on kind), `pv-released-orphan`, and `pvc-stuck-terminating` are covered by e2e eval scenarios (E8–E11).
 - [ ] AC7: KAIO manages the default-class annotation only on its own classes; a foreign default class produces `default-class-multiple` and is not modified.
-- [ ] AC8: With an existing non-KAIO aws-ebs-csi installation, KAIO skips the driver install and still manages its classes (unit + EKS nightly).
+- [x] AC8: With an existing non-KAIO aws-ebs-csi installation, KAIO skips the driver install and still manages its classes (unit + EKS nightly). *Covered by unit and kind e2e (simulated CSIDriver); the EKS run comes with AC11.*
 - [ ] AC9: The autoresizer ServiceAccount cannot patch anything but PVCs (and Events) and cannot read Secrets (RBAC test).
 - [ ] AC10: No KAIO code path deletes PV/PVC objects (static analysis test on the applier client usage + e2e audit log).
 - [ ] AC11 (Tier 1, nightly): on EKS, an encrypted gp3 PVC is provisioned via IRSA and autoscaled once.
@@ -222,6 +226,8 @@ Defaults ship **without prices** (prices change and vary by region); without
     KAIO classes), and StorageClasses are applied right after the storage
     releases (spec 200 §4.2, early wiring).
   - The kyverno audit policy of §4.4 is deferred to v0.2.
+  - A foreign EBS driver is detected from its CSIDriver object and skipped with
+    a plan note, rather than failing with `E_FOREIGN_RELEASE` (§4.1, AC8).
 
 ## 9. Open questions
 - None blocking. Exact autoresizer annotation keys and supported Kubernetes

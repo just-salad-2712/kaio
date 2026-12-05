@@ -32,6 +32,7 @@ import (
 	"github.com/just-salad-2712/kaio/internal/engine"
 	"github.com/just-salad-2712/kaio/internal/helm"
 	"github.com/just-salad-2712/kaio/internal/images"
+	"github.com/just-salad-2712/kaio/pkg/addon"
 )
 
 func main() {
@@ -156,7 +157,7 @@ func (p *pinner) render(ctx context.Context, m *compat.Matrix, reg *registry.Reg
 	if res.Diagnostics.Errors() > 0 || res.Effective == nil {
 		return fmt.Errorf("config: %v", res.Diagnostics)
 	}
-	d, err := engine.Render(ctx, reg, res.Platform, res.Effective)
+	d, err := engine.Render(ctx, reg, res.Platform, res.Effective, addon.ClusterFacts{})
 	if err != nil {
 		return err
 	}
