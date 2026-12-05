@@ -164,6 +164,14 @@ unless noted):
 | core | services/proxy — **`resourceNames`: the one Prometheus Service** | get | CLI metrics access (§4.9) |
 | authorization.k8s.io | selfsubjectaccessreviews | create | permission checks (no cluster change) |
 
+Addon CRD groups list their resources explicitly (never `*`); the exact
+output is the golden file `internal/rbac/testdata/reader.yaml`. The
+`services/proxy` rule is a Role in the Prometheus namespace whose single
+`resourceNames` entry is `<service>:<port>` as used in the proxy path; with
+`metrics.source: kaio` that is `prometheus-operated:9090` in the monitoring
+addon's namespace, with `serviceRef` the referenced Service, and with an
+external `url` the rule is omitted.
+
 Never granted: `secrets`, `pods/log`, `pods/exec`, `pods/portforward`,
 `nodes/proxy`, cluster-wide `configmaps`, any write verb. **KAIO does not read
 container logs in beta** — logs often contain credentials; evidence comes from
@@ -226,10 +234,10 @@ query Prometheus with PromQL, read-only:
 - [ ] AC11: Every image in rendered manifests is referenced by digest; with `imageMirror` set, every image starts with the mirror prefix.
 - [ ] AC12: A failing upgrade of one addon rolls back only that release; other addons remain unchanged and Ready.
 - [ ] AC13: `kaio apply --plan p.json` refuses when the cluster changed after the plan was created (`E_PLAN_STALE`).
-- [ ] AC14: `kaio rbac --role reader` contains no rule granting access to `secrets` and no write verbs.
+- [x] AC14: `kaio rbac --role reader` contains no rule granting access to `secrets` and no write verbs.
 - [ ] AC15: With only `kaio-reader`, `kaio plan` succeeds in `client` mode, reports `diffMode: client`, and issues no dry-run or write requests (API audit log check).
 - [ ] AC16: After `kaio apply`, the installation record exists, contains no Secret data, and `kaio status` reads versions from it without any `secrets` request.
-- [ ] AC17: `kaio rbac --role reader` equals the §4.8 inventory exactly (golden test); it grants no `secrets`, `pods/log`, `pods/exec`, `nodes/proxy`, cluster-wide `configmaps`, or write verbs, and `services/proxy` only with a single `resourceNames` entry.
+- [x] AC17: `kaio rbac --role reader` equals the §4.8 inventory exactly (golden test); it grants no `secrets`, `pods/log`, `pods/exec`, `nodes/proxy`, cluster-wide `configmaps`, or write verbs, and `services/proxy` only with a single `resourceNames` entry.
 - [ ] AC18: Upgrading an addon whose chart ships CRDs in `crds/` updates those CRDs (server-side apply) before the release upgrade; uninstall without `--purge` leaves CRDs in place.
 - [ ] AC19: With `spec.metrics.url` pointing to an external Prometheus, metric-based rules work; with metrics unreachable, they emit `metrics-unavailable` and no other metric finding.
 - [ ] AC20: An installation record written by a newer KAIO minor makes `apply` fail with `E_KAIO_DOWNGRADE` while `status`/`doctor` still run.

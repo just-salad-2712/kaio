@@ -53,7 +53,7 @@ declarative kaio.yaml, with read-only diagnostics and an AI-safe MCP server.`,
 		return usageError{err: err}
 	})
 
-	root.AddCommand(newVersionCommand(), newInitCommand(), newValidateCommand())
+	root.AddCommand(newVersionCommand(), newInitCommand(), newValidateCommand(), newRBACCommand())
 	return root
 }
 
