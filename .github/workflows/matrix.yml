@@ -1,0 +1,28 @@
+name: compat matrix
+
+# Re-downloads every chart pinned in internal/compat/matrix.yaml and verifies
+# its sha256 digest (spec 200 §4.6). Catches upstream re-publishing.
+on:
+  pull_request:
+    paths: ["internal/compat/matrix.yaml", "internal/artifact/**"]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify chart digests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: verify
+        run: make verify-matrix
