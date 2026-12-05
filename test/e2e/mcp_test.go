@@ -231,7 +231,7 @@ func (e *env) mcpScenarios(t *testing.T, cfg, kubeconfig string) {
 		sw.tool(t, "kaio_explain_finding", map[string]any{"id": id})
 		sw.resource(t, "kaio://findings/"+id)
 	}
-	cfgBody, err := os.ReadFile(cfg)
+	cfgBody, err := os.ReadFile(filepath.Join(e.dir, cfg))
 	if err != nil {
 		t.Fatal(err)
 	}
