@@ -51,7 +51,7 @@ func main() {
 					report(nil, "%s@%s image %s (pinned by the chart)", n, e.Version, im.Ref)
 					continue
 				}
-				got, err := images.Resolve(ctx, hc, im.Ref)
+				got, err := images.ResolveRetry(ctx, hc, im.Ref)
 				if err == nil && got != im.Digest {
 					err = fmt.Errorf("tag now resolves to %s, the matrix pins %s", got, im.Digest)
 				}

@@ -32,6 +32,7 @@ import (
 	"github.com/just-salad-2712/kaio/internal/engine"
 	"github.com/just-salad-2712/kaio/internal/helm"
 	"github.com/just-salad-2712/kaio/internal/images"
+	"github.com/just-salad-2712/kaio/pkg/addon"
 )
 
 func main() {
@@ -156,7 +157,7 @@ func (p *pinner) render(ctx context.Context, m *compat.Matrix, reg *registry.Reg
 	if res.Diagnostics.Errors() > 0 || res.Effective == nil {
 		return fmt.Errorf("config: %v", res.Diagnostics)
 	}
-	d, err := engine.Render(ctx, reg, res.Platform, res.Effective)
+	d, err := engine.Render(ctx, reg, res.Platform, res.Effective, addon.ClusterFacts{})
 	if err != nil {
 		return err
 	}
@@ -204,14 +205,7 @@ func (p *pinner) pin(ctx context.Context, refs map[string]bool) ([]compat.Image,
 		dg, ok := p.digest[ref]
 		if !ok {
 			var err error
-			for attempt := 1; ; attempt++ {
-				dg, err = images.Resolve(ctx, p.client, ref)
-				if err == nil || attempt == 6 || !strings.Contains(err.Error(), "429") {
-					break
-				}
-				time.Sleep(time.Duration(attempt*attempt) * 5 * time.Second) // registry rate limit
-			}
-			if err != nil {
+			if dg, err = images.ResolveRetry(ctx, p.client, ref); err != nil {
 				return nil, err
 			}
 			p.digest[ref] = dg

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // manifestTypes are accepted when resolving a tag; an index (multi-arch)
@@ -121,4 +122,20 @@ func token(ctx context.Context, c *http.Client, challenge string) (string, error
 		return t.Token, nil
 	}
 	return t.AccessToken, nil
+}
+
+// ResolveRetry is Resolve with backoff while the registry answers 429 Too
+// Many Requests (public registries rate-limit anonymous pulls).
+func ResolveRetry(ctx context.Context, c *http.Client, ref string) (string, error) {
+	for attempt := 1; ; attempt++ {
+		dg, err := Resolve(ctx, c, ref)
+		if err == nil || attempt == 6 || !strings.Contains(err.Error(), "429") {
+			return dg, err
+		}
+		select {
+		case <-ctx.Done():
+			return "", fmt.Errorf("resolve %s: %w", ref, ctx.Err())
+		case <-time.After(time.Duration(attempt*attempt) * 5 * time.Second):
+		}
+	}
 }
