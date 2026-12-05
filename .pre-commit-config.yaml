@@ -13,6 +13,8 @@ repos:
       - id: check-merge-conflict
       - id: check-yaml
         args: ["--allow-multiple-documents"]
+        # Helm chart templates in test fixtures are Go templates, not YAML.
+        exclude: ^internal/helm/testdata/[^/]+/templates/
       - id: end-of-file-fixer
       - id: trailing-whitespace
 

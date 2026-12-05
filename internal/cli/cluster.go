@@ -1,0 +1,222 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+	authenticationv1 "k8s.io/api/authentication/v1"
+	authorizationv1 "k8s.io/api/authorization/v1"
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/cli-runtime/pkg/genericclioptions"
+	"k8s.io/client-go/kubernetes"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/just-salad-2712/kaio/api/v1alpha1"
+	"github.com/just-salad-2712/kaio/internal/addons/registry"
+	"github.com/just-salad-2712/kaio/internal/artifact"
+	"github.com/just-salad-2712/kaio/internal/buildinfo"
+	"github.com/just-salad-2712/kaio/internal/compat"
+	"github.com/just-salad-2712/kaio/internal/config"
+	"github.com/just-salad-2712/kaio/internal/engine"
+	"github.com/just-salad-2712/kaio/internal/helm"
+	"github.com/just-salad-2712/kaio/internal/kube"
+	"github.com/just-salad-2712/kaio/internal/lock"
+	"github.com/just-salad-2712/kaio/internal/rbac"
+	storekube "github.com/just-salad-2712/kaio/internal/store/kube"
+	"github.com/just-salad-2712/kaio/pkg/addon"
+	"github.com/just-salad-2712/kaio/pkg/store"
+)
+
+// clusterFlags are the flags of commands that contact a cluster.
+type clusterFlags struct {
+	file, kubeconfig, context string
+	allowExternal             bool
+	timeout                   time.Duration
+}
+
+func (f *clusterFlags) add(cmd *cobra.Command, withTimeout bool) {
+	cmd.Flags().StringVarP(&f.file, "file", "f", "kaio.yaml", "path to the kaio.yaml file")
+	cmd.Flags().StringVar(&f.kubeconfig, "kubeconfig", "", "path to the kubeconfig file (default: $KUBECONFIG or ~/.kube/config)")
+	cmd.Flags().StringVar(&f.context, "context", "", "kubeconfig context (default: spec.cluster.context, then the current context)")
+	cmd.Flags().BoolVar(&f.allowExternal, "allow-external-paths", false, "allow valuesFiles and knowledge dirs outside the config directory")
+	if withTimeout {
+		cmd.Flags().DurationVar(&f.timeout, "timeout", helm.DefaultTimeout, "readiness timeout per release")
+	}
+}
+
+// clusterConn is what commands use of a cluster. Tests replace connect.
+type clusterConn struct {
+	// Client acts with the caller's identity (kaio-reader or an applier).
+	Client client.WithWatch
+	// Cluster writes releases; used only by apply and uninstall, and by plan
+	// in server mode.
+	Cluster engine.Cluster
+	Fetch   func(context.Context, addon.ChartRef) ([]byte, error)
+	// Version is the cluster's Kubernetes minor ("1.36").
+	Version string
+	// Actor is the authenticated user name, for audit records.
+	Actor string
+	// CanApply reports whether the identity may take the apply lock, which
+	// only the applier identity can.
+	CanApply bool
+}
+
+var connect = realConnect
+
+func scheme() (*runtime.Scheme, error) {
+	s := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(s); err != nil {
+		return nil, fmt.Errorf("scheme: %w", err)
+	}
+	if err := apiextensionsv1.AddToScheme(s); err != nil {
+		return nil, fmt.Errorf("scheme: %w", err)
+	}
+	return s, nil
+}
+
+func realConnect(ctx context.Context, f *clusterFlags, p *v1alpha1.Platform) (*clusterConn, error) {
+	getter := genericclioptions.NewConfigFlags(true)
+	if f.kubeconfig != "" {
+		getter.KubeConfig = &f.kubeconfig
+	}
+	kctx := f.context
+	if kctx == "" && p.Spec.Cluster != nil {
+		kctx = p.Spec.Cluster.Context
+	}
+	if kctx != "" {
+		getter.Context = &kctx
+	}
+	rc, err := getter.ToRESTConfig()
+	if err != nil {
+		return nil, fmt.Errorf("kubeconfig: %w", err)
+	}
+	rc.UserAgent = "kaio/" + buildinfo.Get().Version
+	rc.QPS, rc.Burst = 50, 100
+	s, err := scheme()
+	if err != nil {
+		return nil, err
+	}
+	c, err := client.NewWithWatch(rc, client.Options{Scheme: s})
+	if err != nil {
+		return nil, fmt.Errorf("connect: %w", err)
+	}
+	cs, err := kubernetes.NewForConfig(rc)
+	if err != nil {
+		return nil, fmt.Errorf("connect: %w", err)
+	}
+	sv, err := cs.Discovery().ServerVersion()
+	if err != nil {
+		return nil, fmt.Errorf("connect: server version: %w", err)
+	}
+	conn := &clusterConn{Client: c, Version: sv.Major + "." + strings.TrimRight(sv.Minor, "+"), Actor: "unknown"}
+	if r, err := cs.AuthenticationV1().SelfSubjectReviews().Create(ctx, &authenticationv1.SelfSubjectReview{}, metav1.CreateOptions{}); err == nil {
+		conn.Actor = r.Status.UserInfo.Username
+	}
+	ssar := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
+		Namespace: rbac.DefaultSystemNamespace, Verb: "create", Group: "coordination.k8s.io", Resource: "leases",
+	}}}
+	if r, err := cs.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, ssar, metav1.CreateOptions{}); err == nil {
+		conn.CanApply = r.Status.Allowed
+	}
+	conn.Cluster = &helm.Executor{Config: helm.ConfigFromGetter(getter), Client: c, Platform: p.Metadata.Name, Timeout: f.timeout}
+	fetcher := &artifact.Fetcher{}
+	if dir, err := os.UserCacheDir(); err == nil {
+		fetcher.CacheDir = filepath.Join(dir, "kaio", "charts")
+	}
+	conn.Fetch = func(ctx context.Context, r addon.ChartRef) ([]byte, error) {
+		return fetcher.Fetch(ctx, compat.Chart{Name: r.Name, Repo: r.Repo, Version: r.Version, Digest: r.Digest})
+	}
+	return conn, nil
+}
+
+// session is a validated config with a cluster connection.
+type session struct {
+	flags    *clusterFlags
+	config   *config.Result
+	desired  *engine.Desired
+	conn     *clusterConn
+	platform string
+}
+
+// open validates the config, connects, re-validates against the live
+// Kubernetes version and renders the desired platform.
+func open(ctx context.Context, f *clusterFlags, diag io.Writer) (*session, error) {
+	opts := config.Options{AllowExternalPaths: f.allowExternal}
+	r := config.LoadFile(f.file, opts)
+	if !r.OK() {
+		return nil, reportInvalid(diag, r, f.file)
+	}
+	conn, err := connect(ctx, f, r.Platform)
+	if err != nil {
+		return nil, err
+	}
+	opts.ClusterVersion = conn.Version
+	if r = config.LoadFile(f.file, opts); !r.OK() {
+		return nil, reportInvalid(diag, r, f.file)
+	}
+	reg, err := registry.Builtin()
+	if err != nil {
+		return nil, fmt.Errorf("built-in addon registry: %w", err)
+	}
+	d, err := engine.Render(ctx, reg, r.Platform, r.Effective)
+	if err != nil {
+		return nil, fmt.Errorf("render: %w", err)
+	}
+	return &session{flags: f, config: r, desired: d, conn: conn, platform: r.Platform.Metadata.Name}, nil
+}
+
+func reportInvalid(w io.Writer, r *config.Result, file string) error {
+	if err := printValidation(w, r, file, "text", false); err != nil {
+		return err
+	}
+	return fmt.Errorf("%w: %d error(s)", errInvalid, r.Diagnostics.Errors())
+}
+
+// readStore is the installation-record store with the read-only client.
+func (s *session) readStore() store.Store {
+	return storekube.NewReader(kube.NewReadClient(s.conn.Client), rbac.DefaultSystemNamespace)
+}
+
+// runner builds an engine runner. Write access is only wired when write is set.
+func (s *session) runner(write bool, audit store.AuditSink) *engine.Runner {
+	r := &engine.Runner{
+		Cluster: s.conn.Cluster, Fetch: s.conn.Fetch, Store: s.readStore(), Audit: audit,
+		Actor: s.conn.Actor, KAIOVersion: buildinfo.Get().Version,
+	}
+	if !write {
+		return r
+	}
+	r.Store = storekube.New(s.conn.Client, rbac.DefaultSystemNamespace)
+	r.Lock = func(ctx context.Context) (func(context.Context) error, error) {
+		host, _ := os.Hostname()
+		ttl := s.flags.timeout * time.Duration(2+releaseCount(s.desired))
+		ttl = min(max(ttl, time.Minute), 24*time.Hour)
+		l, err := lock.Acquire(ctx, s.conn.Client, lock.Options{Namespace: rbac.DefaultSystemNamespace, Holder: s.conn.Actor + "@" + host, TTL: ttl})
+		if err != nil {
+			return nil, fmt.Errorf("apply lock: %w", err)
+		}
+		return l.Release, nil
+	}
+	return r
+}
+
+func releaseCount(d *engine.Desired) int {
+	n := 0
+	for _, a := range d.Addons {
+		n += len(a.Releases)
+	}
+	return n
+}
+
+var errNotApplier = errors.New("this identity cannot take the apply lock (create leases in " + rbac.DefaultSystemNamespace +
+	"); apply and uninstall need the applier identity, plan works read-only with kaio-reader")

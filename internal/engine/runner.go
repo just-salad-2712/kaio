@@ -137,6 +137,11 @@ func (r *Runner) Apply(ctx context.Context, d *Desired, p *Plan) (err error) {
 	if err := p.Verify(); err != nil {
 		return err
 	}
+	if p.Empty() && p.BaseRecord != "" {
+		// Nothing to change: no lock, no record update, no API writes (AC6).
+		r.audit(ctx, store.AuditEvent{Command: "apply", Platform: d.Platform, PlanHash: p.Hash, Result: store.AuditSuccess})
+		return nil
+	}
 	unlock, err := r.Lock(ctx)
 	if err != nil {
 		r.audit(ctx, store.AuditEvent{Command: "apply", Platform: d.Platform, PlanHash: p.Hash, Result: store.AuditRefused, Code: string(errs.CodeOf(err))})
