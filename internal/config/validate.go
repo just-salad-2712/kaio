@@ -108,6 +108,7 @@ func Validate(data []byte, opts Options) *Result {
 		r.Diagnostics = append(r.Diagnostics, conflicts(doc, builtinAddons)...)
 		r.Diagnostics = append(r.Diagnostics, licenseChecks(doc, builtinAddons, m)...)
 		r.Diagnostics = append(r.Diagnostics, issuerChecks(doc)...)
+		r.Diagnostics = append(r.Diagnostics, storageChecks(doc)...)
 		reg, err := registry.Builtin()
 		if err != nil {
 			r.Diagnostics = append(r.Diagnostics, internalError(err))

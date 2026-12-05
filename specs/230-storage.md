@@ -53,8 +53,6 @@ spec:
           volumeBindingMode: WaitForFirstConsumer   # default; Immediate allowed with warning
       autoscale:
         enabled: true
-        threshold: 20%             # resize when free space < threshold
-        increase: 20%              # step (percent or quantity)
         maxSize: 500Gi             # global cap; per-PVC limit may be lower
         classes: [gp3]             # StorageClasses where autoscale is allowed
 ```
@@ -68,6 +66,8 @@ spec:
   In `profile: production` it yields warning `W_STORAGE_LOCAL_PATH_PROD`.
 - **`none`:** for clusters whose CSI is managed elsewhere (e.g. RKE2/k3s bundled,
   existing Longhorn): KAIO manages only classes it owns, autoscale, and doctor.
+  Each class then names its CSI driver in `provisioner` (required with `none`,
+  rejected with the other providers, which set it).
 - Default StorageClass: exactly one class may set `default: true`; KAIO
   sets/unsets the default annotation only on classes it manages and reports
   conflicts with foreign defaults via doctor.
@@ -79,12 +79,19 @@ spec:
 - Requires: `monitoring` enabled (kubelet volume metrics via Prometheus) —
   a `Hard` dependency when `autoscale.enabled: true`; the provisioner must
   support expansion; PVCs in `Filesystem` volume mode.
-- KAIO renders the autoresizer's opt-in annotations on the listed StorageClasses.
-  Workloads opt in per PVC by setting a size limit annotation (documented,
-  exact keys per autoresizer version recorded in the compat matrix); PVCs without
-  a limit are never resized. The effective limit is `min(PVC limit, maxSize)`.
+- KAIO renders the autoresizer's opt-in annotation (`resize.topolvm.io/enabled`)
+  on the listed StorageClasses. Workloads opt in per PVC with
+  `resize.topolvm.io/storage_limit`; PVCs without a limit are never resized.
+  Threshold and step are per-PVC annotations of pvc-autoresizer
+  (`resize.topolvm.io/threshold`, `resize.topolvm.io/increase`, default 10%):
+  the controller has no global setting, so KAIO has none either.
+- `maxSize` is enforced at admission: a ValidatingAdmissionPolicy
+  (`kaio-storage-autoscale-limit`) denies PVCs on autoscale classes whose
+  `storage_limit` exceeds `maxSize`. The limit is therefore always ≤ `maxSize`.
+- The autoresizer's PVC mutating webhook is disabled (it needs its own
+  certificates and serves a feature KAIO does not use).
 - **EBS constraint:** AWS allows a further modification of an EBS volume only
-  after a cooldown period (6 h at the time of writing); autoscale `increase`
+  after a cooldown period (6 h at the time of writing); the per-PVC `increase`
   must therefore be large enough to cover growth during that window. Doctor
   flags PVCs whose growth rate would exhaust space within the cooldown
   (`storage.autoscale-cooldown-risk`).
@@ -113,6 +120,8 @@ spec:
 ### 4.4 Wiring
 - `monitoring` → `PrometheusRule` with PVC usage alerts (same thresholds as doctor).
 - `kyverno` (optional) → audit policy flagging PVCs on classes without encryption.
+  *Deferred to v0.2 (amendment 2026-12-05): KAIO-managed EBS classes are always
+  encrypted and validated; foreign classes are covered by doctor `ebs-unencrypted`.*
 - gitops mode: driver, classes, and autoresizer render like other addons (spec 210).
 
 ### 4.5 Rightsizing & cost recommendations (read-only)
@@ -156,8 +165,8 @@ Defaults ship **without prices** (prices change and vary by region); without
   (dump/restore or replica-based), and "change EBS type/IOPS online".
 
 ## 5. Security considerations
-- **Least privilege:** autoresizer gets only `get/list/watch/patch` on PVCs and
-  read on StorageClasses; KAIO reader role gains read on PV/PVC/StorageClass/
+- **Least privilege:** autoresizer gets only `get/list/watch/patch/update` on PVCs,
+  read on StorageClasses, Events, and its leader-election Lease/ConfigMap; KAIO reader role gains read on PV/PVC/StorageClass/
   VolumeAttachment/CSIDriver/CSINode — no Secrets.
 - **Cloud credentials:** EBS CSI via IRSA only; `serviceAccountRoleARN` is an
   identifier, not a secret. No static AWS keys accepted (`E_SECRET_IN_CONFIG`
@@ -174,14 +183,14 @@ Defaults ship **without prices** (prices change and vary by region); without
 
 ## 6. Acceptance Criteria
 - [ ] AC1: `provider: local-path` on kind installs the provisioner; a PVC binds and a pod writes data.
-- [ ] AC2: `autoscale.enabled: true` with a `local-path` class in `autoscale.classes` fails validation (`E_STORAGE_EXPANSION_UNSUPPORTED`).
-- [ ] AC3: `autoscale.enabled: true` without `monitoring` enabled fails with `E_DEPENDENCY_MISSING`; without `maxSize` fails with `E_SCHEMA_REQUIRED`.
-- [ ] AC4: An `aws-ebs` class with encryption disabled, or static AWS keys anywhere in config, fails validation.
-- [ ] AC5: On a cluster with an expandable CSI (kind + csi-hostpath driver in CI), filling a limited PVC beyond the threshold results in a resize to the next step, never beyond the limit; a PVC without a limit is not resized.
+- [x] AC2: `autoscale.enabled: true` with a `local-path` class in `autoscale.classes` fails validation (`E_STORAGE_EXPANSION_UNSUPPORTED`).
+- [x] AC3: `autoscale.enabled: true` without `monitoring` enabled fails with `E_DEPENDENCY_MISSING`; without `maxSize` fails with `E_SCHEMA_REQUIRED`.
+- [x] AC4: An `aws-ebs` class with encryption disabled, or static AWS keys anywhere in config, fails validation.
+- [ ] AC5: On a cluster with an expandable CSI (kind + csi-hostpath driver in CI), filling a limited PVC beyond the threshold results in a resize to the next step, never beyond the limit; a PVC without a limit is not resized; a limit above `maxSize` is denied at admission.
 - [ ] AC6: Each doctor rule in §4.3 is covered by a fixture-based unit test; `pvc-pending`, `volume-node-affinity-conflict` (simulated zones on kind), `pv-released-orphan`, and `pvc-stuck-terminating` are covered by e2e eval scenarios (E8–E11).
 - [ ] AC7: KAIO manages the default-class annotation only on its own classes; a foreign default class produces `default-class-multiple` and is not modified.
 - [ ] AC8: With an existing non-KAIO aws-ebs-csi installation, KAIO skips the driver install and still manages its classes (unit + EKS nightly).
-- [ ] AC9: The autoresizer ServiceAccount cannot patch anything but PVCs and cannot read Secrets (RBAC test).
+- [ ] AC9: The autoresizer ServiceAccount cannot patch anything but PVCs (and Events) and cannot read Secrets (RBAC test).
 - [ ] AC10: No KAIO code path deletes PV/PVC objects (static analysis test on the applier client usage + e2e audit log).
 - [ ] AC11 (Tier 1, nightly): on EKS, an encrypted gp3 PVC is provisioned via IRSA and autoscaled once.
 - [ ] AC12: With metrics showing max usage 10% over 14 days on a 100Gi PVC and `headroom: 50%`, `pvc-oversized` recommends 15Gi (rounded per provider minimum) and, with pricing set, the correct monthly savings (table-driven).
@@ -194,6 +203,26 @@ Defaults ship **without prices** (prices change and vary by region); without
 - **Custom resizer in KAIO:** reinvents a maintained Apache-2.0 controller.
 - **Longhorn in beta:** large surface (replication, backups, upgrades); v0.2.
 
-## 8. Open questions
+## 8. Amendments
+- **2026-12-05 (M5c implementation):**
+  - `autoscale.threshold` / `autoscale.increase` removed: pvc-autoresizer only
+    supports them per PVC (§4.2). `maxSize` is enforced by a
+    ValidatingAdmissionPolicy.
+  - `classes[].provisioner` added for provider `none`.
+  - Chart values of the bundle live under reserved keys of
+    `spec.addons.storage.values`: `ebsCSI`, `localPath`, `autoresizer`; other
+    keys are `E_UNKNOWN_FIELD`. The default namespace is `kaio-storage`.
+  - KAIO's local-path install uses provisioner name `kaio.io/local-path`, so it
+    coexists with a bundled local-path (kind, k3s). Its chart is not published
+    upstream and is vendored and embedded (ADR-0015).
+  - `version` of the addon is a KAIO bundle version (compat matrix entry
+    `storage` 0.1.0), pinning the driver, provisioner and autoresizer charts.
+  - Autoscale needing `monitoring` is a config check (`E_DEPENDENCY_MISSING`),
+    not a graph edge: `monitoring` depends softly on `storage` (its PVCs use
+    KAIO classes), and StorageClasses are applied right after the storage
+    releases (spec 200 §4.2, early wiring).
+  - The kyverno audit policy of §4.4 is deferred to v0.2.
+
+## 9. Open questions
 - None blocking. Exact autoresizer annotation keys and supported Kubernetes
   versions are pinned per version in the compat matrix during implementation.

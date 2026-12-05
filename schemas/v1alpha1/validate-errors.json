@@ -36,7 +36,12 @@
           "E_ISSUER_ACME_EMAIL",
           "E_ISSUER_ACME_STAGING_PROD",
           "E_ISSUER_URL",
-          "W_ISSUER_ACME_AIRGAP"
+          "W_ISSUER_ACME_AIRGAP",
+          "E_STORAGE_CLASS",
+          "E_STORAGE_EXPANSION_UNSUPPORTED",
+          "E_STORAGE_UNENCRYPTED",
+          "W_STORAGE_LOCAL_PATH_PROD",
+          "W_STORAGE_IMMEDIATE_BINDING"
         ]
       },
       "severity": { "type": "string", "enum": ["error", "warning"], "description": "Warnings (W_* codes) do not fail validation." },

@@ -46,6 +46,9 @@ func licenseChecks(doc *document, defs []addonDef, m *compat.Matrix) Diagnostics
 			if on, known := a.toggles[c.Disable]; known && !on(doc.platform) {
 				continue
 			}
+			if a.deployed != nil && !a.deployed(c.Name, doc.platform) {
+				continue
+			}
 			rule, ok := denied(c.License)
 			if !ok {
 				continue

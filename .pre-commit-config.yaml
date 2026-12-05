@@ -13,10 +13,14 @@ repos:
       - id: check-merge-conflict
       - id: check-yaml
         args: ["--allow-multiple-documents"]
-        # Helm chart templates in test fixtures are Go templates, not YAML.
-        exclude: ^internal/helm/testdata/[^/]+/templates/
+        # Helm chart templates (test fixtures, vendored charts) are Go
+        # templates, not YAML.
+        exclude: ^(internal/helm/testdata|third_party/charts)/[^/]+/templates/
+      # Vendored upstream charts stay byte-identical (ADR-0015).
       - id: end-of-file-fixer
+        exclude: ^third_party/charts/[^/]+/
       - id: trailing-whitespace
+        exclude: ^third_party/charts/[^/]+/
 
   - repo: local
     hooks:

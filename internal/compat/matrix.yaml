@@ -90,6 +90,52 @@ addons:
             digest: sha256:339067e083430e0c97007541bef9cfdbac89bee13f7228772c77ae8aead14b8b
           - ref: reg.kyverno.io/kyverno/reports-controller:v1.20.0
             digest: sha256:f54e3cc106fadb1a615d0ec11c42f741f51d3580a5f70dfbe7bd7ec58864ef03
+  storage:
+    # A KAIO bundle: the charts deployed depend on provider and autoscale
+    # (spec 230). local-path-provisioner is vendored (ADR-0015).
+    default: 0.1.0
+    versions:
+      - version: 0.1.0
+        appVersion: 0.1.0
+        license: Apache-2.0
+        upstream: https://github.com/just-salad-2712/kaio
+        components:
+          - {name: aws-ebs-csi-driver, license: Apache-2.0, upstream: 'https://github.com/kubernetes-sigs/aws-ebs-csi-driver'}
+          - {name: local-path-provisioner, license: Apache-2.0, upstream: 'https://github.com/rancher/local-path-provisioner'}
+          - {name: busybox, license: GPL-2.0-only, upstream: 'https://busybox.net'}
+          - {name: pvc-autoresizer, license: Apache-2.0, upstream: 'https://github.com/topolvm/pvc-autoresizer'}
+        charts:
+          - name: aws-ebs-csi-driver
+            repo: https://kubernetes-sigs.github.io/aws-ebs-csi-driver
+            version: 2.69.0
+            digest: sha256:79773457d88580e5fc2f43471b025780ea4241dd9a566aa40ba491d962d515ab
+          - name: local-path-provisioner
+            repo: embedded://local-path-provisioner-0.0.38
+            version: 0.0.38
+            digest: sha256:726da275c497257c3f39f7cd6c26871d913a838bbce37f0a42657958dc99e13d
+          - name: pvc-autoresizer
+            repo: https://topolvm.github.io/pvc-autoresizer
+            version: 0.22.0
+            digest: sha256:3469affdc85dd0ff89d7bae66e8e671c746e9d365da34b98a8648b0717fef071
+        images:
+          - ref: docker.io/library/busybox:1.37.0
+            digest: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          - ref: docker.io/rancher/local-path-provisioner:v0.0.38
+            digest: sha256:fda898fc822433e0e6372c66eca1959c135d666a1677123782b6ce5364a2769c
+          - ref: ghcr.io/topolvm/pvc-autoresizer:0.23.0@sha256:e73bdc719ce99cd77f3f1ca6347b5a652484bd30616c710f80807c175e444605
+            digest: sha256:e73bdc719ce99cd77f3f1ca6347b5a652484bd30616c710f80807c175e444605
+          - ref: public.ecr.aws/csi-components/csi-attacher:v4.13.0-eksbuild.6
+            digest: sha256:757182f5e3b5c32bce67332ea9566310968bacdaaf68f7edce7e382b82d0dac6
+          - ref: public.ecr.aws/csi-components/csi-node-driver-registrar:v2.18.0-eksbuild.6
+            digest: sha256:7daa8a3559e3c16f39ab3fd040ff303c81870602f1d1cd1ae79a9d715a878911
+          - ref: public.ecr.aws/csi-components/csi-provisioner:v6.4.0-eksbuild.6
+            digest: sha256:1bbfe88973621b5fe473c04d012eda23ad7f51aa60a4bbca777def88a8baa164
+          - ref: public.ecr.aws/csi-components/csi-resizer:v2.3.0-eksbuild.6
+            digest: sha256:89e713b6466ba90c340681b149b0c1ed15478753b3cef876c40a9c01241520c8
+          - ref: public.ecr.aws/csi-components/livenessprobe:v2.20.0-eksbuild.6
+            digest: sha256:33489b53ec99ea535db3366ba323bb7853866f9b7c0563cc4fcaa05b32bd6b51
+          - ref: public.ecr.aws/ebs-csi-driver/aws-ebs-csi-driver:v1.69.0
+            digest: sha256:acb9f71ee1735a1b9a67cb68c33047c9977ce7140825f1665442c1a4f712e23a
   monitoring:
     default: 94.4.2
     versions:
@@ -110,8 +156,6 @@ addons:
             version: 94.4.2
             digest: sha256:c45ed0888fa9bd0128ad28074ee377e644af832bd4e0f819e35fe656a6b412d0
         images:
-          - ref: docker.io/bats/bats:1.14.0
-            digest: sha256:5322b877351fda0cc435de8c6116de7d0a2ec79d7c680132a0ef329a633bc66f
           - ref: docker.io/grafana/grafana:13.3.2-distroless
             digest: sha256:d9425e704fa9dff189966b827fbc9b63befc5b443999c7b82193f1b1a73c74f7
           - ref: ghcr.io/jkroepke/kube-webhook-certgen:1.11.2

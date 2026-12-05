@@ -120,7 +120,9 @@ func Default() *Matrix {
 var (
 	digestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	// imageRefRe is a tag reference with an explicit registry host.
-	imageRefRe = regexp.MustCompile(`^[a-z0-9.-]+\.[a-z]{2,}(:[0-9]+)?/[a-z0-9._/-]+:[A-Za-z0-9._-]+$`)
+	// A chart that already pins its image renders tag@digest; the digest
+	// must then equal the entry's digest.
+	imageRefRe = regexp.MustCompile(`^[a-z0-9.-]+\.[a-z]{2,}(:[0-9]+)?/[a-z0-9._/-]+:[A-Za-z0-9._-]+(@sha256:[0-9a-f]{64})?$`)
 	minorRe    = regexp.MustCompile(`^1\.[0-9]{1,3}$`)
 )
 
@@ -159,8 +161,8 @@ func (m *Matrix) check(requireImages bool) error {
 				errs = append(errs, fmt.Errorf("%s: no charts", where))
 			}
 			for _, c := range e.Charts {
-				if c.Name == "" || c.Version == "" || !strings.HasPrefix(c.Repo, "https://") && !strings.HasPrefix(c.Repo, "oci://") {
-					errs = append(errs, fmt.Errorf("%s: chart %q needs name, version and an https:// or oci:// repo", where, c.Name))
+				if c.Name == "" || c.Version == "" || !strings.HasPrefix(c.Repo, "https://") && !strings.HasPrefix(c.Repo, "oci://") && !strings.HasPrefix(c.Repo, "embedded://") {
+					errs = append(errs, fmt.Errorf("%s: chart %q needs name, version and an https://, oci:// or embedded:// repo", where, c.Name))
 				}
 				if !digestRe.MatchString(c.Digest) {
 					errs = append(errs, fmt.Errorf("%s: chart %q digest must be sha256:<64 hex>", where, c.Name))
@@ -171,7 +173,8 @@ func (m *Matrix) check(requireImages bool) error {
 			}
 			seenImg := map[string]bool{}
 			for _, im := range e.Images {
-				if seenImg[im.Ref] || !imageRefRe.MatchString(im.Ref) || !digestRe.MatchString(im.Digest) {
+				_, refDigest, pinned := strings.Cut(im.Ref, "@")
+				if seenImg[im.Ref] || !imageRefRe.MatchString(im.Ref) || !digestRe.MatchString(im.Digest) || pinned && refDigest != im.Digest {
 					errs = append(errs, fmt.Errorf("%s: image %q needs a unique registry/repo:tag ref and a sha256:<64 hex> digest", where, im.Ref))
 				}
 				seenImg[im.Ref] = true

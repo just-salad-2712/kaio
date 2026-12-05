@@ -529,7 +529,7 @@ func (l labeler) Run(in *bytes.Buffer) (*bytes.Buffer, error) {
 		return nil, err
 	}
 	if l.images != nil {
-		if refs := images.Unpinned(objs); len(refs) > 0 {
+		if refs := images.Unpinned(withoutTestHooks(objs)); len(refs) > 0 {
 			return nil, errs.New(errs.EImageUnpinned,
 				"the compatibility matrix lacks these images; run hack/pin-images and report it to the KAIO maintainers",
 				"%s", (&images.UnpinnedError{Refs: refs}).Error())
@@ -546,6 +546,17 @@ func (l labeler) Run(in *bytes.Buffer) (*bytes.Buffer, error) {
 		out.Write(b)
 	}
 	return out, nil
+}
+
+// withoutTestHooks drops `helm test` hook objects, which KAIO never runs.
+func withoutTestHooks(objs []*unstructured.Unstructured) []*unstructured.Unstructured {
+	out := objs[:0:0]
+	for _, o := range objs {
+		if !strings.Contains(o.GetAnnotations()["helm.sh/hook"], "test") {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // Decode splits a rendered multi-document manifest into objects.

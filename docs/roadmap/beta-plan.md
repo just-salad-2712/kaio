@@ -67,6 +67,13 @@ before merge · no code without an accepted spec (all beta specs are accepted).
   replaces the registry host and keeps the path; `mirror list [-f | --all]`; plan JSON lists
   images. Spec 001: §4.2 example uses `imageMirror`/`chartMirror`; AC3 names
   `E_K8S_INCOMPATIBLE` / `E_VERSION_UNSUPPORTED`.
+- 2026-12-05 — M5c: spec 230 §8 amendments — `autoscale.threshold`/`increase` removed
+  (pvc-autoresizer only has per-PVC settings), `maxSize` enforced by a ValidatingAdmissionPolicy,
+  `classes[].provisioner` for provider `none`, reserved values keys `ebsCSI`/`localPath`/
+  `autoresizer`, namespace `kaio-storage`, provisioner `kaio.io/local-path`, kyverno audit
+  policy deferred. Spec 200 §4.2: MVP order `cert-manager, keda, kyverno, storage,
+  monitoring` and early wiring (`EarlyWirer`); §4.6: embedded charts (ADR-0015) and no
+  `helm test` hooks. Spec 100 §4.2: storage typed fields and formats.
 
 Post-beta items live in [`backlog-v0.2.md`](backlog-v0.2.md).
 
@@ -75,4 +82,5 @@ Post-beta items live in [`backlog-v0.2.md`](backlog-v0.2.md).
   pinned via the `toolchain` directive in `go.mod`. Module downloads require
   access to `proxy.golang.org` and `sum.golang.org`; never disable checksum verification (`GOSUMDB=off`,
   `GOFLAGS=-insecure`) to work around network limits.
-- Kubernetes e2e runs on kind in GitHub Actions; local runs need Docker.
+- Kubernetes e2e runs on kind in GitHub Actions; local runs need Docker with cgroup v2
+  (kind node images for Kubernetes 1.37 do not boot on cgroup v1 hosts).

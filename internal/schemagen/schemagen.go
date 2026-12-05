@@ -91,6 +91,13 @@ func (g *generator) schemaFor(t reflect.Type, tags config.FieldTags) map[string]
 					map[string]any{"pattern": pattern, "maxLength": maxLen, "description": desc},
 				}
 			}
+			if tags.Format == "decimal" {
+				// Prices may be written as YAML numbers (pattern applies to strings only).
+				s["type"] = []any{"string", "number"}
+				s["minimum"] = 0
+				delete(s, "anyOf")
+				s["pattern"], s["maxLength"] = pattern, maxLen
+			}
 		}
 		return s
 	case reflect.Bool:
@@ -107,7 +114,7 @@ func (g *generator) schemaFor(t reflect.Type, tags config.FieldTags) map[string]
 	case reflect.Slice:
 		return map[string]any{"type": "array", "items": g.schemaFor(t.Elem(), config.FieldTags{Enum: tags.Enum, Format: tags.Format})}
 	case reflect.Map:
-		return map[string]any{"type": "object", "additionalProperties": g.schemaFor(t.Elem(), config.FieldTags{})}
+		return map[string]any{"type": "object", "additionalProperties": g.schemaFor(t.Elem(), config.FieldTags{Enum: tags.Enum, Format: tags.Format})}
 	default:
 		panic("schemagen: unsupported kind " + t.Kind().String())
 	}

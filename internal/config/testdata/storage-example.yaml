@@ -1,0 +1,26 @@
+# spec 230 §4.1 example (aws-ebs with autoscale; placeholder account ID).
+apiVersion: kaio.io/v1alpha1
+kind: Platform
+metadata:
+  name: demo-cluster
+spec:
+  profile: production
+  addons:
+    monitoring:
+      enabled: true
+    storage:
+      enabled: true
+      provider: aws-ebs
+      awsEBS:
+        serviceAccountRoleARN: arn:aws:iam::111122223333:role/ebs-csi
+      classes:
+        - name: gp3
+          default: true
+          parameters: { type: gp3 }
+        - name: gp3-scratch
+          parameters: { type: gp3 }
+          reclaimPolicy: Delete
+      autoscale:
+        enabled: true
+        maxSize: 500Gi
+        classes: [gp3]

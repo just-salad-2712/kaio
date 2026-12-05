@@ -33,6 +33,13 @@ const (
 	ELicenseDenied      Code = "E_LICENSE_DENIED"
 
 	// cert-manager issuers (spec 220 §4.3).
+	// Storage (spec 230).
+	EStorageClass                Code = "E_STORAGE_CLASS"
+	EStorageExpansionUnsupported Code = "E_STORAGE_EXPANSION_UNSUPPORTED"
+	EStorageUnencrypted          Code = "E_STORAGE_UNENCRYPTED"
+	WStorageLocalPathProd        Code = "W_STORAGE_LOCAL_PATH_PROD"
+	WStorageImmediateBinding     Code = "W_STORAGE_IMMEDIATE_BINDING"
+
 	EIssuerDuplicate       Code = "E_ISSUER_DUPLICATE"
 	EIssuerType            Code = "E_ISSUER_TYPE"
 	EIssuerDefaultUnknown  Code = "E_ISSUER_DEFAULT_UNKNOWN"
@@ -67,6 +74,8 @@ var AllCodes = []Code{
 	EDependencyMissing, EInternal, ELicenseDenied,
 	EIssuerDuplicate, EIssuerType, EIssuerDefaultUnknown, EIssuerACMEEmail,
 	EIssuerACMEStagingProd, EIssuerURL, WIssuerACMEAirgap,
+	EStorageClass, EStorageExpansionUnsupported, EStorageUnencrypted,
+	WStorageLocalPathProd, WStorageImmediateBinding,
 }
 
 // Diagnostic is one validation error. It never contains configuration

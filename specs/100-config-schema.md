@@ -102,7 +102,7 @@ Every entry under `spec.addons.<name>` accepts:
 |---|---|---|---|
 | `enabled` | bool | `false` | Only enabled addons are planned |
 | `version` | string | compat-matrix default | **Chart** version; must exist in the compat matrix |
-| `namespace` | string | per addon (`cert-manager`, `monitoring`, `keda`, `kyverno`) | DNS-1123; no two addons may share one |
+| `namespace` | string | per addon (`cert-manager`, `monitoring`, `keda`, `kyverno`; `kaio-storage` for `storage`) | DNS-1123; no two addons may share one |
 | `values` | object | `{}` | Helm values **escape hatch** (see §4.4) |
 | `valuesFiles` | []string | `[]` | Local YAML files, merged in order before `values` |
 
@@ -115,6 +115,7 @@ Addon-specific typed fields (v1alpha1):
 | `monitoring` | `grafana.enabled` | bool (default `true`; ADR-0014) |
 | `kyverno` | `podSecurity.level` | `baseline` \| `restricted` \| `none` |
 | `kyverno` | `podSecurity.mode` | `Audit` \| `Enforce` |
+| `storage` | `provider`, `awsEBS`, `classes`, `autoscale`, `rightsizing` | spec 230 §4.1, §4.2, §4.5; formats `awsRoleARN`, `awsKMSKey`, `csiName`, `percent`, `decimal`, `currency` |
 
 Unknown addon names are errors. New typed fields are added by the addon's
 own spec (2xx) and extend this schema.
@@ -132,7 +133,9 @@ Helm keys controlled by typed fields (the §4.4 conflict rule applies to them):
 
 The `kyverno` addon installs two upstream charts; its `values` go to the
 `kyverno` chart except the reserved top-level key `policies`, whose contents
-go to the `kyverno-policies` chart.
+go to the `kyverno-policies` chart. Likewise `storage` (a bundle of up to three
+charts) takes values only under the reserved keys `ebsCSI`, `localPath` and
+`autoresizer` (spec 230 §8); its controlled keys are listed in spec 230.
 
 ### 4.3 Defaulting and precedence
 Effective config is computed in this order (later wins):

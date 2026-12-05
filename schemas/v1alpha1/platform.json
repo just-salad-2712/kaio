@@ -50,6 +50,37 @@
       },
       "type": "object"
     },
+    "AWSEBSSpec": {
+      "additionalProperties": false,
+      "description": "AWSEBSSpec configures the aws-ebs-csi-driver (EKS, IRSA only).",
+      "properties": {
+        "kmsKeyID": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a KMS key ID, key ARN, alias or alias ARN",
+              "maxLength": 2048,
+              "pattern": "^(arn:aws(-[a-z]+)*:kms:[a-z0-9-]+:[0-9]{12}:(key|alias)/[A-Za-z0-9/_-]+|alias/[A-Za-z0-9/_-]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mrk-[0-9a-f]{32})$"
+            }
+          ],
+          "description": "KMSKeyID is an optional customer-managed key; empty uses the AWS-managed key.",
+          "type": "string"
+        },
+        "serviceAccountRoleARN": {
+          "description": "ServiceAccountRoleARN is the IAM role for IRSA (an identifier, not a secret).",
+          "maxLength": 600,
+          "minLength": 1,
+          "pattern": "^arn:aws(-[a-z]+)*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serviceAccountRoleARN"
+      ],
+      "type": "object"
+    },
     "Addons": {
       "additionalProperties": false,
       "description": "Addons holds the per-addon configuration. Keys are addon names.",
@@ -65,6 +96,9 @@
         },
         "monitoring": {
           "$ref": "#/$defs/MonitoringAddon"
+        },
+        "storage": {
+          "$ref": "#/$defs/StorageAddon"
         }
       },
       "type": "object"
@@ -136,6 +170,47 @@
             "stdout",
             "file"
           ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "AutoscaleSpec": {
+      "additionalProperties": false,
+      "description": "AutoscaleSpec configures PVC autoscaling with pvc-autoresizer.",
+      "properties": {
+        "classes": {
+          "description": "Classes are KAIO-managed StorageClasses where autoscale is allowed.",
+          "items": {
+            "anyOf": [
+              {
+                "const": ""
+              },
+              {
+                "description": "a DNS-1123 subdomain",
+                "maxLength": 253,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+              }
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "maxSize": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a quantity such as 50Gi",
+              "maxLength": 32,
+              "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$"
+            }
+          ],
+          "description": "MaxSize caps resize.topolvm.io/storage_limit on PVCs of Classes.",
           "type": "string"
         }
       },
@@ -741,6 +816,56 @@
       },
       "type": "object"
     },
+    "PricingSpec": {
+      "additionalProperties": false,
+      "description": "PricingSpec holds user-supplied prices; KAIO never looks prices up.",
+      "properties": {
+        "currency": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "an ISO 4217 currency code such as USD",
+              "maxLength": 3,
+              "pattern": "^[A-Z]{3}$"
+            }
+          ],
+          "type": "string"
+        },
+        "gp3IOPSPerMonth": {
+          "maxLength": 16,
+          "minimum": 0,
+          "pattern": "^[0-9]{1,9}(\\.[0-9]{1,6})?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "gp3ThroughputMiBpsPerMonth": {
+          "maxLength": 16,
+          "minimum": 0,
+          "pattern": "^[0-9]{1,9}(\\.[0-9]{1,6})?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "perGiBMonth": {
+          "additionalProperties": {
+            "maxLength": 16,
+            "minimum": 0,
+            "pattern": "^[0-9]{1,9}(\\.[0-9]{1,6})?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "RFC2136Solver": {
       "additionalProperties": false,
       "description": "RFC2136Solver uses dynamic DNS updates signed with a TSIG key.",
@@ -807,6 +932,67 @@
         },
         "pullSecretRef": {
           "$ref": "#/$defs/ObjectRef"
+        }
+      },
+      "type": "object"
+    },
+    "RightsizingSpec": {
+      "additionalProperties": false,
+      "description": "RightsizingSpec configures read-only rightsizing recommendations (spec 230 §4.5).",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "headroom": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a percentage such as 20%",
+              "maxLength": 4,
+              "pattern": "^([0-9]|[1-9][0-9]|100)%$"
+            }
+          ],
+          "type": "string"
+        },
+        "lowUsage": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a percentage such as 20%",
+              "maxLength": 4,
+              "pattern": "^([0-9]|[1-9][0-9]|100)%$"
+            }
+          ],
+          "type": "string"
+        },
+        "minSavings": {
+          "maxLength": 16,
+          "minimum": 0,
+          "pattern": "^[0-9]{1,9}(\\.[0-9]{1,6})?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "pricing": {
+          "$ref": "#/$defs/PricingSpec"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a duration such as 15d or 48h",
+              "maxLength": 32,
+              "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"
+            }
+          ],
+          "type": "string"
         }
       },
       "type": "object"
@@ -999,6 +1185,124 @@
           "type": "array"
         }
       },
+      "type": "object"
+    },
+    "StorageAddon": {
+      "additionalProperties": false,
+      "description": "StorageAddon configures CSI drivers, StorageClasses and PVC autoscaling (spec 230).",
+      "properties": {
+        "autoscale": {
+          "$ref": "#/$defs/AutoscaleSpec"
+        },
+        "awsEBS": {
+          "$ref": "#/$defs/AWSEBSSpec"
+        },
+        "classes": {
+          "items": {
+            "$ref": "#/$defs/StorageClassSpec"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "namespace": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a DNS-1123 label (lowercase alphanumerics and '-', max 63 chars)",
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+            }
+          ],
+          "type": "string"
+        },
+        "provider": {
+          "description": "Provider selects the CSI driver KAIO installs (default none).",
+          "enum": [
+            "aws-ebs",
+            "local-path",
+            "none"
+          ],
+          "type": "string"
+        },
+        "rightsizing": {
+          "$ref": "#/$defs/RightsizingSpec"
+        },
+        "values": {
+          "description": "Helm values (escape hatch); see spec 100 §4.4.",
+          "type": "object"
+        },
+        "valuesFiles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "StorageClassSpec": {
+      "additionalProperties": false,
+      "description": "StorageClassSpec is a KAIO-managed StorageClass.",
+      "properties": {
+        "allowVolumeExpansion": {
+          "description": "AllowVolumeExpansion defaults to true when the provider supports it.",
+          "type": "boolean"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "name": {
+          "maxLength": 253,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "provisioner": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "a provisioner name such as ebs.csi.aws.com or rancher.io/local-path",
+              "maxLength": 253,
+              "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)?$"
+            }
+          ],
+          "description": "Provisioner is required with provider none; other providers set it.",
+          "type": "string"
+        },
+        "reclaimPolicy": {
+          "description": "ReclaimPolicy defaults to Retain in profile production, Delete in dev.",
+          "enum": [
+            "Retain",
+            "Delete"
+          ],
+          "type": "string"
+        },
+        "volumeBindingMode": {
+          "enum": [
+            "WaitForFirstConsumer",
+            "Immediate"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
       "type": "object"
     },
     "StorageSpec": {

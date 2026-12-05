@@ -354,3 +354,28 @@ func TestApplyFailures(t *testing.T) {
 		}
 	})
 }
+
+// Spec 200 §4.2 (EarlyWirer): storage's StorageClasses are applied right
+// after the storage releases, before monitoring installs and may create
+// PVCs; the final wiring phase applies them again with everything else.
+func TestApplyEarlyWiring(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	c := newFakeCluster()
+	r, _, _ := newRunner(c)
+	d := render(t, head+`    monitoring: {enabled: true}
+    storage:
+      enabled: true
+      provider: local-path
+      classes: [{name: local, default: true}]
+`)
+	if err := r.Apply(ctx, d, must(r.Plan(ctx, d, DiffClient))); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.calls, " "); got != "install:kaio-local-path-provisioner wiring:1 install:kaio-monitoring wiring:2" {
+		t.Fatalf("calls = %s", got)
+	}
+	if !c.wiring["StorageClass/local"] || !c.wiring["PrometheusRule/kaio-storage"] {
+		t.Fatalf("wiring = %v", c.wiring)
+	}
+}

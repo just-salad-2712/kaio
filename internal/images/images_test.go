@@ -58,7 +58,44 @@ func TestRewriteAndCheck(t *testing.T) {
 		t.Errorf("Unpinned = %s", got)
 	}
 	found := Find([]*unstructured.Unstructured{obj}, manifest)
-	if strings.Join(found, " ") != "quay.io/a/b-reloader:v1 quay.io/a/b:v1.2 quay.io/a/b@"+digest+" quay.io/prometheus/prometheus:v3" {
+	// The manifest is the unrewritten text: its image lines count too.
+	if strings.Join(found, " ") != "quay.io/a/b-reloader:v1 quay.io/a/b:v1 quay.io/a/b:v1.2 quay.io/a/b@"+digest+" quay.io/prometheus/prometheus:v3 quay.io/unknown/x:v9" {
 		t.Errorf("Find = %v", found)
+	}
+}
+
+// Find sees references in args list items and in Pod templates held as
+// ConfigMap data, and keeps already-pinned tag@digest references whole.
+func TestFindTextReferences(t *testing.T) {
+	t.Parallel()
+	manifest := []byte(`kind: Deployment
+spec:
+  template:
+    spec:
+      containers:
+        - image: ghcr.io/a/ctl:0.23.0@` + digest + `
+          args:
+            - --helper-image
+            - "docker.io/library/busybox:1.37.0"
+---
+kind: ConfigMap
+data:
+  helperPod.yaml: |-
+    spec:
+      containers:
+        - name: helper-pod
+          image: docker.io/library/busybox:1.37.0
+`)
+	got := strings.Join(Find(nil, manifest), " ")
+	if got != "docker.io/library/busybox:1.37.0 ghcr.io/a/ctl:0.23.0@"+digest {
+		t.Fatalf("Find = %s", got)
+	}
+	pins := map[string]string{
+		"docker.io/library/busybox:1.37.0": Pinned("docker.io/library/busybox:1.37.0", digest, "registry.example.com/kaio"),
+		"ghcr.io/a/ctl:0.23.0@" + digest:   Pinned("ghcr.io/a/ctl:0.23.0@"+digest, digest, "registry.example.com/kaio"),
+	}
+	out := string(Rewrite(manifest, pins))
+	if strings.Contains(out, "docker.io/") || strings.Contains(out, "ghcr.io/") || strings.Count(out, "registry.example.com/kaio/") != 3 {
+		t.Fatalf("Rewrite:\n%s", out)
 	}
 }

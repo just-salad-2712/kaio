@@ -85,7 +85,7 @@ func TestBuiltinIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := r.Names(), []string{"cert-manager", "keda", "kyverno", "monitoring"}; !slices.Equal(got, want) {
+	if got, want := r.Names(), []string{"cert-manager", "keda", "kyverno", "monitoring", "storage"}; !slices.Equal(got, want) {
 		t.Fatalf("Names() = %v, want %v", got, want)
 	}
 	for _, n := range r.Names() {
@@ -97,7 +97,7 @@ func TestBuiltinIsValid(t *testing.T) {
 }
 
 // mvpOrder is the documented MVP apply order (spec 200 §4.2).
-var mvpOrder = []string{"cert-manager", "keda", "kyverno", "monitoring"}
+var mvpOrder = []string{"cert-manager", "keda", "kyverno", "storage", "monitoring"}
 
 // AC2: the apply order is identical across runs and equals the MVP order.
 func TestBuiltinOrderIsDeterministic(t *testing.T) {

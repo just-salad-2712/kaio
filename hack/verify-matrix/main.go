@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/just-salad-2712/kaio/internal/artifact"
@@ -46,6 +47,10 @@ func main() {
 				report(err, "%s@%s chart %s %s", n, e.Version, c.Name, c.Version)
 			}
 			for _, im := range e.Images {
+				if strings.Contains(im.Ref, "@") {
+					report(nil, "%s@%s image %s (pinned by the chart)", n, e.Version, im.Ref)
+					continue
+				}
 				got, err := images.Resolve(ctx, hc, im.Ref)
 				if err == nil && got != im.Digest {
 					err = fmt.Errorf("tag now resolves to %s, the matrix pins %s", got, im.Digest)

@@ -1,0 +1,4 @@
+repository: https://github.com/rancher/local-path-provisioner
+tag: v0.0.38
+commit: d7a20f78bbe3a1a8e25cf47eb243c1ec95245849
+path: deploy/chart/local-path-provisioner
