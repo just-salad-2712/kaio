@@ -4,7 +4,7 @@ title: MVP scope (v0.1) & acceptance criteria
 status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-000, spec-002, ADR-0004, ADR-0005, ADR-0006, ADR-0012]
+related: [spec-000, spec-002, ADR-0004, ADR-0005, ADR-0006, ADR-0012, ADR-0016]
 personas: [P1, P2, P3, P4, P5]
 use_cases: [UC1, UC2, UC3, UC4, UC5, UC6, UC7, UC8, UC9, UC13]
 ---
@@ -119,7 +119,7 @@ Resources: `kaio://config`, `kaio://catalog`, `kaio://findings/{id}`.
 ### 4.6 Knowledge
 - Embedded, versioned knowledge pack: one doc per doctor rule + one runbook per addon.
 - Local runbooks: Markdown files under `--knowledge-dir`, indexed locally, never uploaded.
-- BM25 index (`bleve`); results include source path and version.
+- BM25 index, in memory (ADR-0016; amended from `bleve`): nothing is written to disk; results include source path and version.
 - Includes a manual runbook "Migrate from ingress-nginx to Gateway API" (the
   community controller was retired in March 2026 and receives no security fixes).
 - Knowledge content is **original** KAIO writing (Apache-2.0) that links to upstream
@@ -191,7 +191,7 @@ flag (doctor only reads, so evaluating at another time changes nothing):
 **MCP & knowledge**
 - [ ] AC14: An MCP client over stdio can list and call all tools in §4.5; no tool mutates cluster state.
 - [ ] AC15: `kaio_explain_finding` returns the knowledge doc for every rule ID in §4.4 (100% coverage).
-- [ ] AC16: Local runbooks in `--knowledge-dir` are searchable and never written outside the local index directory.
+- [x] AC16: Local runbooks in `--knowledge-dir` are searchable and never written to disk (in-memory index, ADR-0016; amended from "outside the local index directory").
 
 **Release**
 - [ ] AC17: Release artifacts include cosign signatures, SPDX SBOM, and SLSA provenance that verify with documented commands.
