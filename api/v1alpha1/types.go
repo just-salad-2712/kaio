@@ -117,6 +117,7 @@ type Addons struct {
 	Monitoring  *MonitoringAddon  `json:"monitoring,omitempty"`
 	KEDA        *KEDAAddon        `json:"keda,omitempty"`
 	Kyverno     *KyvernoAddon     `json:"kyverno,omitempty"`
+	Storage     *StorageAddon     `json:"storage,omitempty"`
 }
 
 // AddonCommon holds fields every addon accepts (spec 100 §4.2).
@@ -177,6 +178,85 @@ type KyvernoAddon struct {
 type PodSecuritySpec struct {
 	Level string `json:"level,omitempty" kaio:"enum=baseline|restricted|none"`
 	Mode  string `json:"mode,omitempty" kaio:"enum=Audit|Enforce"`
+}
+
+// Storage providers (spec 230 §4.1).
+const (
+	StorageAWSEBS    = "aws-ebs"
+	StorageLocalPath = "local-path"
+	StorageNone      = "none"
+)
+
+// StorageAddon configures CSI drivers, StorageClasses and PVC autoscaling
+// (spec 230).
+type StorageAddon struct {
+	AddonCommon `json:",inline"`
+	// Provider selects the CSI driver KAIO installs (default none).
+	Provider    string             `json:"provider,omitempty" kaio:"enum=aws-ebs|local-path|none"`
+	AWSEBS      *AWSEBSSpec        `json:"awsEBS,omitempty"`
+	Classes     []StorageClassSpec `json:"classes,omitempty"`
+	Autoscale   *AutoscaleSpec     `json:"autoscale,omitempty"`
+	Rightsizing *RightsizingSpec   `json:"rightsizing,omitempty"`
+}
+
+// AWSEBSSpec configures the aws-ebs-csi-driver (EKS, IRSA only).
+type AWSEBSSpec struct {
+	// ServiceAccountRoleARN is the IAM role for IRSA (an identifier, not a secret).
+	ServiceAccountRoleARN string `json:"serviceAccountRoleARN" kaio:"required,format=awsRoleARN"`
+	// KMSKeyID is an optional customer-managed key; empty uses the AWS-managed key.
+	KMSKeyID string `json:"kmsKeyID,omitempty" kaio:"format=awsKMSKey"`
+}
+
+// StorageClassSpec is a KAIO-managed StorageClass.
+type StorageClassSpec struct {
+	Name    string `json:"name" kaio:"required,format=dns1123subdomain"`
+	Default *bool  `json:"default,omitempty"`
+	// Provisioner is required with provider none; other providers set it.
+	Provisioner string            `json:"provisioner,omitempty" kaio:"format=csiName"`
+	Parameters  map[string]string `json:"parameters,omitempty"`
+	// ReclaimPolicy defaults to Retain in profile production, Delete in dev.
+	ReclaimPolicy string `json:"reclaimPolicy,omitempty" kaio:"enum=Retain|Delete"`
+	// AllowVolumeExpansion defaults to true when the provider supports it.
+	AllowVolumeExpansion *bool  `json:"allowVolumeExpansion,omitempty"`
+	VolumeBindingMode    string `json:"volumeBindingMode,omitempty" kaio:"enum=WaitForFirstConsumer|Immediate"`
+}
+
+// AutoscaleSpec configures PVC autoscaling with pvc-autoresizer.
+type AutoscaleSpec struct {
+	Enabled *bool `json:"enabled,omitempty"`
+	// MaxSize caps resize.topolvm.io/storage_limit on PVCs of Classes.
+	MaxSize string `json:"maxSize,omitempty" kaio:"format=quantity"`
+	// Classes are KAIO-managed StorageClasses where autoscale is allowed.
+	Classes []string `json:"classes,omitempty" kaio:"format=dns1123subdomain"`
+}
+
+// EffectiveProvider returns the provider, default none.
+func (s *StorageAddon) EffectiveProvider() string {
+	if s == nil || s.Provider == "" {
+		return StorageNone
+	}
+	return s.Provider
+}
+
+// IsEnabled reports whether autoscale is on (default false).
+func (a *AutoscaleSpec) IsEnabled() bool { return a != nil && a.Enabled != nil && *a.Enabled }
+
+// RightsizingSpec configures read-only rightsizing recommendations (spec 230 §4.5).
+type RightsizingSpec struct {
+	Enabled    *bool        `json:"enabled,omitempty"`
+	Window     string       `json:"window,omitempty" kaio:"format=duration"`
+	LowUsage   string       `json:"lowUsage,omitempty" kaio:"format=percent"`
+	Headroom   string       `json:"headroom,omitempty" kaio:"format=percent"`
+	MinSavings string       `json:"minSavings,omitempty" kaio:"format=decimal"`
+	Pricing    *PricingSpec `json:"pricing,omitempty"`
+}
+
+// PricingSpec holds user-supplied prices; KAIO never looks prices up.
+type PricingSpec struct {
+	Currency                   string            `json:"currency,omitempty" kaio:"format=currency"`
+	PerGiBMonth                map[string]string `json:"perGiBMonth,omitempty" kaio:"format=decimal"`
+	GP3IOPSPerMonth            string            `json:"gp3IOPSPerMonth,omitempty" kaio:"format=decimal"`
+	GP3ThroughputMiBpsPerMonth string            `json:"gp3ThroughputMiBpsPerMonth,omitempty" kaio:"format=decimal"`
 }
 
 // KnowledgeSpec configures local knowledge sources.

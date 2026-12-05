@@ -13,8 +13,8 @@ import (
 const Name = "monitoring"
 
 // New returns the monitoring addon. Its wiring is owned by consumers.
-func New() base.Addon {
-	return base.Addon{M: addon.Meta{Name: Name, DefaultNamespace: "monitoring", DocsURL: "https://prometheus-operator.dev/docs/"}}
+func New(deps ...addon.Dependency) base.Addon {
+	return base.Addon{M: addon.Meta{Name: Name, DefaultNamespace: "monitoring", DocsURL: "https://prometheus-operator.dev/docs/"}, Deps: deps}
 }
 
 // Enabled reports whether the monitoring addon is enabled in this render.

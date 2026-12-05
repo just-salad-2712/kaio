@@ -76,6 +76,15 @@ type Addon interface {
 	Dependencies(cfg *v1alpha1.Platform) []Dependency
 }
 
+// EarlyWirer is implemented by addons whose wiring includes objects of
+// built-in APIs that later addons need while they install (e.g. a default
+// StorageClass for monitoring's PVCs). The engine applies them right
+// after the addon's releases, and again in the wiring phase. Pure, like
+// Wiring; the objects must not appear in Wiring too.
+type EarlyWirer interface {
+	EarlyWiring(ctx context.Context, in WiringInput) ([]*unstructured.Unstructured, error)
+}
+
 // ChartRef is a pinned chart artifact from the compatibility matrix.
 type ChartRef struct {
 	Name    string `json:"name"`
@@ -86,6 +95,9 @@ type ChartRef struct {
 
 // RenderInput is the effective configuration of one enabled addon.
 type RenderInput struct {
+	// Config is the validated configuration (read-only), for addons whose
+	// charts depend on typed fields.
+	Config    *v1alpha1.Platform
 	Platform  string
 	Namespace string
 	// Charts in matrix order; the first is the addon's main chart.

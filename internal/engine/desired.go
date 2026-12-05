@@ -39,6 +39,9 @@ type Desired struct {
 	Wiring []*unstructured.Unstructured `json:"wiring"`
 	// WiringHash covers every wiring object.
 	WiringHash string `json:"wiringHash"`
+	// Early holds, per addon, the wiring objects applied right after the
+	// addon's releases (addon.EarlyWirer); they are also part of Wiring.
+	Early map[string][]*unstructured.Unstructured `json:"-"`
 }
 
 // DesiredAddon is one enabled addon.
@@ -82,7 +85,7 @@ func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform,
 	for _, name := range order {
 		a, _ := reg.Get(name)
 		ea := eff.Spec.Addons[name]
-		in := addon.RenderInput{Platform: d.Platform, Namespace: ea.Namespace, Values: ea.Values}
+		in := addon.RenderInput{Config: cfg, Platform: d.Platform, Namespace: ea.Namespace, Values: ea.Values}
 		for _, c := range ea.Charts {
 			in.Charts = append(in.Charts, addon.ChartRef{Name: c.Name, Repo: c.Repo, Version: c.Version, Digest: c.Digest})
 		}
@@ -113,6 +116,20 @@ func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform,
 		objs, err := a.Wiring(ctx, wiringIn)
 		if err != nil {
 			return nil, fmt.Errorf("wiring %s: %w", name, err)
+		}
+		if ew, ok := a.(addon.EarlyWirer); ok {
+			early, err := ew.EarlyWiring(ctx, wiringIn)
+			if err != nil {
+				return nil, fmt.Errorf("wiring %s: %w", name, err)
+			}
+			slices.SortStableFunc(early, compareObjects)
+			if len(early) > 0 {
+				if d.Early == nil {
+					d.Early = map[string][]*unstructured.Unstructured{}
+				}
+				d.Early[name] = early
+			}
+			objs = append(early, objs...)
 		}
 		slices.SortStableFunc(objs, compareObjects)
 		for _, o := range objs {

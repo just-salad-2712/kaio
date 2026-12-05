@@ -56,6 +56,11 @@ func (f *Fetcher) Fetch(ctx context.Context, c compat.Chart) ([]byte, error) {
 	}
 	var b []byte
 	switch {
+	case strings.HasPrefix(c.Repo, EmbeddedScheme):
+		var err error
+		if b, err = embedded(c); err != nil {
+			return nil, err
+		}
 	case strings.HasPrefix(c.Repo, "oci://"):
 		var err error
 		if b, err = f.pull(c); err != nil {
@@ -70,7 +75,7 @@ func (f *Fetcher) Fetch(ctx context.Context, c compat.Chart) ([]byte, error) {
 			return nil, fmt.Errorf("chart %s %s: %w", c.Name, c.Version, err)
 		}
 	default:
-		return nil, fmt.Errorf("chart %s %s: only https:// and oci:// chart repositories are supported (got %s)", c.Name, c.Version, scheme(c.Repo))
+		return nil, fmt.Errorf("chart %s %s: only https://, oci:// and embedded:// chart repositories are supported (got %s)", c.Name, c.Version, scheme(c.Repo))
 	}
 	if got := sha256Hex(b); got != want {
 		return nil, errs.New(errs.EArtifactDigest,

@@ -25,9 +25,12 @@ import (
 	release "helm.sh/helm/v4/pkg/release/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	authenticationv1 "k8s.io/api/authentication/v1"
+	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	storagev1 "k8s.io/api/storage/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -473,14 +476,24 @@ spec:
     monitoring:
       enabled: MONITORING
       grafana: {enabled: false}
+    storage:
+      enabled: true
+      provider: none
+      classes:
+        - name: kaio-e2e-autoscale
+          provisioner: rancher.io/local-path
+      autoscale:
+        enabled: MONITORING
+        maxSize: 10Gi
+        classes: [kaio-e2e-autoscale]
 `
 
 // TestAllAddons runs after TestLifecycle, which uninstalled cert-manager but
 // kept its CRDs: the first apply also re-adopts them.
 func TestAllAddons(t *testing.T) {
 	e := newEnv(t)
-	on := e.writeConfig("all.yaml", strings.Replace(allAddons, "MONITORING", "true", 1))
-	off := e.writeConfig("no-monitoring.yaml", strings.Replace(allAddons, "MONITORING", "false", 1))
+	on := e.writeConfig("all.yaml", strings.ReplaceAll(allAddons, "MONITORING", "true"))
+	off := e.writeConfig("no-monitoring.yaml", strings.ReplaceAll(allAddons, "MONITORING", "false"))
 	step := func(name string, fn func(t *testing.T)) {
 		if !t.Run(name, fn) {
 			t.FailNow()
@@ -494,7 +507,7 @@ func TestAllAddons(t *testing.T) {
 			t.Fatalf("apply took %s", d)
 		}
 		out := e.mustKaio("status", "-f", on, "-o", "json")
-		for _, a := range []string{"cert-manager", "keda", "kyverno", "monitoring"} {
+		for _, a := range []string{"cert-manager", "keda", "kyverno", "monitoring", "storage"} {
 			if !strings.Contains(out, `"name": "`+a+`"`) {
 				t.Fatalf("status lacks %s", a)
 			}
@@ -504,6 +517,7 @@ func TestAllAddons(t *testing.T) {
 			{"PrometheusRule", "cert-manager", "kaio-cert-manager"},
 			{"ServiceMonitor", "keda", "kaio-keda-operator"},
 			{"ServiceMonitor", "kyverno", "kaio-kyverno"},
+			{"PrometheusRule", "kaio-storage", "kaio-storage"},
 		} {
 			u := &unstructured.Unstructured{}
 			u.SetAPIVersion("monitoring.coreos.com/v1")
@@ -520,7 +534,7 @@ func TestAllAddons(t *testing.T) {
 	})
 
 	step("every addon pod runs an image pinned by digest (200-AC11)", func(t *testing.T) {
-		for _, ns := range []string{"cert-manager", "keda", "kyverno", "monitoring"} {
+		for _, ns := range []string{"cert-manager", "keda", "kyverno", "monitoring", "kaio-storage"} {
 			pods := &corev1.PodList{}
 			if err := e.c.List(context.Background(), pods, client.InNamespace(ns)); err != nil {
 				t.Fatal(err)
@@ -568,6 +582,53 @@ func TestAllAddons(t *testing.T) {
 		})
 	})
 
+	step("pvc-autoresizer may patch PVCs and nothing more (230-AC9)", func(t *testing.T) {
+		sa := "system:serviceaccount:kaio-storage:kaio-pvc-autoresizer-controller"
+		for _, c := range []struct {
+			verb, resource, ns string
+			allowed            bool
+		}{
+			{"patch", "persistentvolumeclaims", "default", true},
+			{"list", "storageclasses", "", true},
+			{"delete", "persistentvolumeclaims", "default", false},
+			{"patch", "persistentvolumes", "", false},
+			{"get", "secrets", "default", false},
+			{"list", "pods", "default", false},
+		} {
+			group := ""
+			if c.resource == "storageclasses" {
+				group = "storage.k8s.io"
+			}
+			got := e.can(t, sa, c.verb, group, c.resource, c.ns)
+			if got != c.allowed {
+				t.Errorf("%s %s %s: allowed=%v, want %v", sa, c.verb, c.resource, got, c.allowed)
+			}
+		}
+	})
+
+	step("PVC limits above autoscale.maxSize are denied (230 §4.2)", func(t *testing.T) {
+		pvc := func(limit string) *corev1.PersistentVolumeClaim {
+			class := "kaio-e2e-autoscale"
+			return &corev1.PersistentVolumeClaim{
+				ObjectMeta: metav1.ObjectMeta{GenerateName: "kaio-e2e-limit-", Namespace: "default",
+					Annotations: map[string]string{"resize.topolvm.io/storage_limit": limit}},
+				Spec: corev1.PersistentVolumeClaimSpec{
+					StorageClassName: &class,
+					AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+					Resources:        corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("1Gi")}},
+				},
+			}
+		}
+		// The policy is enforced once the API server has loaded it.
+		e.eventually("limit policy", func(ctx context.Context) (bool, error) {
+			err := e.c.Create(ctx, pvc("1Ti"), client.DryRunAll)
+			return err != nil && strings.Contains(err.Error(), "maxSize"), err
+		})
+		if err := e.c.Create(context.Background(), pvc("5Gi"), client.DryRunAll); err != nil {
+			t.Fatalf("limit within maxSize denied: %v", err)
+		}
+	})
+
 	step("disabling monitoring removes its wiring and KEDA's Prometheus address (001-AC4, 200-AC7)", func(t *testing.T) {
 		e.mustKaio("apply", "-f", off)
 		if e.certManagerRelease() == nil {
@@ -592,3 +653,135 @@ func TestAllAddons(t *testing.T) {
 		}
 	})
 }
+
+// can asks the API server whether user may perform verb on resource.
+func (e *env) can(t *testing.T, user, verb, group, res, ns string) bool {
+	t.Helper()
+	sar := &authorizationv1.SubjectAccessReview{Spec: authorizationv1.SubjectAccessReviewSpec{
+		User:               user,
+		Groups:             []string{"system:serviceaccounts", "system:serviceaccounts:kaio-storage", "system:authenticated"},
+		ResourceAttributes: &authorizationv1.ResourceAttributes{Verb: verb, Group: group, Resource: res, Namespace: ns},
+	}}
+	out, err := e.cs.AuthorizationV1().SubjectAccessReviews().Create(context.Background(), sar, metav1.CreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.Status.Allowed
+}
+
+const storageConfig = `apiVersion: kaio.io/v1alpha1
+kind: Platform
+metadata:
+  name: demo-cluster
+spec:
+  addons:
+    storage:
+      enabled: true
+      provider: local-path
+      classes:
+        - name: kaio-local
+          default: false
+`
+
+// TestStorage installs KAIO's local-path provisioner next to kind's own and
+// writes through a PVC of the KAIO-managed class (230-AC1, AC7).
+func TestStorage(t *testing.T) {
+	e := newEnv(t)
+	cfg := e.writeConfig("storage.yaml", storageConfig)
+	ctx := context.Background()
+	step := func(name string, fn func(t *testing.T)) {
+		if !t.Run(name, fn) {
+			t.FailNow()
+		}
+	}
+	// kind ships a default class "standard"; KAIO must leave it alone.
+	foreignDefault := ""
+	if e.exists(&storagev1.StorageClass{}, "", "standard") {
+		foreignDefault = e.resourceVersion(&storagev1.StorageClass{}, "", "standard")
+	}
+
+	step("a PVC of the KAIO class binds and a pod writes to it (230-AC1)", func(t *testing.T) {
+		e.mustKaio("apply", "-f", cfg)
+		sc := &storagev1.StorageClass{}
+		e.resourceVersion(sc, "", "kaio-local")
+		if sc.Provisioner != "kaio.io/local-path" || sc.Annotations["storageclass.kubernetes.io/is-default-class"] != "false" {
+			t.Fatalf("StorageClass kaio-local: provisioner %s, annotations %v", sc.Provisioner, sc.Annotations)
+		}
+		class := "kaio-local"
+		pvc := &corev1.PersistentVolumeClaim{
+			ObjectMeta: metav1.ObjectMeta{Name: "kaio-e2e-data", Namespace: "default"},
+			Spec: corev1.PersistentVolumeClaimSpec{
+				StorageClassName: &class,
+				AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+				Resources:        corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("64Mi")}},
+			},
+		}
+		pod := &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: "kaio-e2e-writer", Namespace: "default"},
+			Spec: corev1.PodSpec{
+				RestartPolicy: corev1.RestartPolicyNever,
+				Containers: []corev1.Container{{
+					Name: "w", Image: busyboxImage,
+					Command:      []string{"sh", "-c", "echo kaio > /data/f && cat /data/f"},
+					VolumeMounts: []corev1.VolumeMount{{Name: "data", MountPath: "/data"}},
+				}},
+				Volumes: []corev1.Volume{{Name: "data", VolumeSource: corev1.VolumeSource{
+					PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: pvc.Name}}}},
+			},
+		}
+		for _, o := range []client.Object{pvc, pod} {
+			if err := e.c.Create(ctx, o); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Cleanup(func() {
+			_ = e.c.Delete(ctx, pod)
+			_ = e.c.Delete(ctx, pvc)
+		})
+		e.eventually("writer pod", func(ctx context.Context) (bool, error) {
+			p := &corev1.Pod{}
+			if err := e.c.Get(ctx, client.ObjectKeyFromObject(pod), p); err != nil {
+				return false, err
+			}
+			if p.Status.Phase == corev1.PodFailed {
+				t.Fatalf("writer pod failed: %+v", p.Status)
+			}
+			return p.Status.Phase == corev1.PodSucceeded, fmt.Errorf("phase %s", p.Status.Phase)
+		})
+		got := &corev1.PersistentVolumeClaim{}
+		e.resourceVersion(got, "default", pvc.Name)
+		if got.Status.Phase != corev1.ClaimBound {
+			t.Fatalf("PVC phase %s", got.Status.Phase)
+		}
+		// Clean up while the provisioner still runs, so it deletes the volume.
+		_ = e.c.Delete(ctx, pod)
+		_ = e.c.Delete(ctx, pvc)
+		e.eventually("PV removal", func(ctx context.Context) (bool, error) {
+			pv := &corev1.PersistentVolume{}
+			err := e.c.Get(ctx, client.ObjectKey{Name: got.Spec.VolumeName}, pv)
+			return err != nil, err
+		})
+	})
+
+	step("KAIO does not touch the foreign default class (230-AC7)", func(t *testing.T) {
+		if foreignDefault == "" {
+			t.Skip("cluster has no class \"standard\"")
+		}
+		if rv := e.resourceVersion(&storagev1.StorageClass{}, "", "standard"); rv != foreignDefault {
+			t.Fatalf("StorageClass standard changed: resourceVersion %s → %s", foreignDefault, rv)
+		}
+	})
+
+	step("uninstall removes the provisioner and the KAIO class", func(t *testing.T) {
+		e.mustKaio("uninstall", "-f", cfg, "--yes")
+		if e.exists(&storagev1.StorageClass{}, "", "kaio-local") {
+			t.Fatal("StorageClass kaio-local kept after uninstall")
+		}
+		if !e.exists(&storagev1.StorageClass{}, "", "standard") && foreignDefault != "" {
+			t.Fatal("uninstall removed the foreign class")
+		}
+	})
+}
+
+// busyboxImage is the helper image KAIO pins for local-path (compat matrix).
+const busyboxImage = "docker.io/library/busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec"

@@ -96,11 +96,20 @@ func Unpinned(objs []*unstructured.Unstructured) []string {
 	return out
 }
 
-var flagRef = regexp.MustCompile(`=([a-z0-9.-]+\.[a-z]{2,}(?::[0-9]+)?/[a-z0-9._/-]+:[A-Za-z0-9._-]+)`)
+const refPattern = `[a-z0-9.-]+\.[a-z]{2,}(?::[0-9]+)?/[a-z0-9._/-]+:[A-Za-z0-9._-]+(?:@sha256:[0-9a-f]{64})?`
+
+// textRefs find registry references outside "image" fields: flag values
+// (--x=ref), list items holding only a reference (args), and "image:"
+// lines inside string data such as a ConfigMap holding a Pod template.
+var textRefs = []*regexp.Regexp{
+	regexp.MustCompile(`=(` + refPattern + `)`),
+	regexp.MustCompile(`(?m)^\s*-\s+["']?(` + refPattern + `)["']?\s*$`),
+	regexp.MustCompile(`(?m)^\s*(?:-\s+)?image:\s*["']?(` + refPattern + `)["']?\s*$`),
+}
 
 // Find lists the image references a rendered manifest deploys: every
-// "image" field plus registry references passed as flag values
-// (--x=registry/repo:tag), e.g. the Prometheus config reloader.
+// "image" field plus the registry references of textRefs, e.g. the
+// Prometheus config reloader flag or a helper Pod template in a ConfigMap.
 func Find(objs []*unstructured.Unstructured, manifest []byte) []string {
 	set := map[string]bool{}
 	for _, o := range objs {
@@ -122,8 +131,10 @@ func Find(objs []*unstructured.Unstructured, manifest []byte) []string {
 		}
 		walk(o.Object)
 	}
-	for _, m := range flagRef.FindAllSubmatch(manifest, -1) {
-		set[string(m[1])] = true
+	for _, re := range textRefs {
+		for _, m := range re.FindAllSubmatch(manifest, -1) {
+			set[string(m[1])] = true
+		}
 	}
 	out := make([]string, 0, len(set))
 	for s := range set {

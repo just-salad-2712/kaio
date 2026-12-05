@@ -3,6 +3,7 @@ package helm
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
@@ -15,9 +16,9 @@ import (
 )
 
 // RenderOffline renders a release without any cluster access (Helm client
-// dry-run) for the given Kubernetes version ("1.37"). Hook manifests,
-// including test hooks, are appended so every image the chart can deploy
-// is visible. Used for image pinning and GitOps render.
+// dry-run) for the given Kubernetes version ("1.37"). Hook manifests are
+// appended so every image the chart can deploy is visible; `helm test`
+// hooks are left out because KAIO never runs them. Used for image pinning and GitOps render.
 func RenderOffline(ctx context.Context, r addon.HelmRelease, chart []byte, kubeMinor string) (string, error) {
 	ch, err := load(chart)
 	if err != nil {
@@ -44,6 +45,9 @@ func RenderOffline(ctx context.Context, r addon.HelmRelease, chart []byte, kubeM
 	var b strings.Builder
 	b.WriteString(rel.Manifest)
 	for _, h := range rel.Hooks {
+		if slices.Contains(h.Events, release.HookTest) {
+			continue // `helm test` hooks are never run by KAIO
+		}
 		b.WriteString("\n---\n")
 		b.WriteString(h.Manifest)
 	}

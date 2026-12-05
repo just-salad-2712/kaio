@@ -31,7 +31,7 @@ func load(t *testing.T, file string) (*config.Result, *registry.Registry) {
 // deterministic: golden files, no cluster, no network.
 func TestRenderGolden(t *testing.T) {
 	t.Parallel()
-	for _, f := range []string{"spec-example.yaml", "issuers-example.yaml"} {
+	for _, f := range []string{"spec-example.yaml", "issuers-example.yaml", "storage-example.yaml"} {
 		t.Run(f, func(t *testing.T) {
 			t.Parallel()
 			r, reg := load(t, f)

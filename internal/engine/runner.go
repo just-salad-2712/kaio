@@ -177,10 +177,17 @@ func (r *Runner) Apply(ctx context.Context, d *Desired, p *Plan) (err error) {
 	}
 	r.audit(ctx, store.AuditEvent{Command: "apply", Platform: d.Platform, PlanHash: p.Hash, Result: store.AuditStarted})
 	rels := desiredReleases(d)
-	for _, c := range p.Releases {
+	for i, c := range p.Releases {
 		if err := r.applyRelease(ctx, c, rels[c.Namespace+"/"+c.Release]); err != nil {
 			r.audit(ctx, store.AuditEvent{Command: "apply", Platform: d.Platform, PlanHash: p.Hash, Result: store.AuditFailure, Code: string(errs.CodeOf(err))})
 			return err
+		}
+		lastOfAddon := i+1 == len(p.Releases) || p.Releases[i+1].Addon != c.Addon
+		if early := d.Early[c.Addon]; lastOfAddon && len(early) > 0 && p.Wiring.Action != Unchanged {
+			if err := r.Cluster.ApplyObjects(ctx, early); err != nil {
+				r.audit(ctx, store.AuditEvent{Command: "apply", Platform: d.Platform, PlanHash: p.Hash, Addon: c.Addon, Result: store.AuditFailure})
+				return fmt.Errorf("wiring %s: %w", c.Addon, err)
+			}
 		}
 	}
 	if p.Wiring.Action != Unchanged {

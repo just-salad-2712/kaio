@@ -104,9 +104,32 @@ type pinner struct {
 	digest map[string]string // ref → digest, shared across entries
 }
 
-// entry renders addon n at version e with every addon enabled and returns
-// the pinned images of its releases.
+// variants are extra settings, per addon, that together deploy every chart
+// of the addon (e.g. one per storage provider). Each is rendered.
+var variants = map[string][]string{
+	"storage": {
+		"provider: aws-ebs, awsEBS: {serviceAccountRoleARN: 'arn:aws:iam::111122223333:role/ebs-csi'}, classes: [{name: gp3}], autoscale: {enabled: true, maxSize: 500Gi, classes: [gp3]}",
+		"provider: local-path",
+	},
+}
+
+// entry renders addon n at version e with every addon enabled, once per
+// variant, and returns the pinned images of its releases.
 func (p *pinner) entry(ctx context.Context, m *compat.Matrix, reg *registry.Registry, n string, e compat.Entry) ([]compat.Image, error) {
+	vs := variants[n]
+	if len(vs) == 0 {
+		vs = []string{""}
+	}
+	refs := map[string]bool{}
+	for _, v := range vs {
+		if err := p.render(ctx, m, reg, n, e, v, refs); err != nil {
+			return nil, err
+		}
+	}
+	return p.pin(ctx, refs)
+}
+
+func (p *pinner) render(ctx context.Context, m *compat.Matrix, reg *registry.Registry, n string, e compat.Entry, variant string, refs map[string]bool) error {
 	kube := m.KubernetesRange(e).Max
 	var cfg strings.Builder
 	cfg.WriteString("apiVersion: kaio.io/v1alpha1\nkind: Platform\nmetadata: {name: demo-cluster}\nspec:\n  profile: production\n  addons:\n")
@@ -114,27 +137,30 @@ func (p *pinner) entry(ctx context.Context, m *compat.Matrix, reg *registry.Regi
 		fmt.Fprintf(&cfg, "    %s: {enabled: true", name)
 		if name == n {
 			fmt.Fprintf(&cfg, ", version: %q", e.Version)
+			if variant != "" {
+				cfg.WriteString(", " + variant)
+			}
 		}
 		cfg.WriteString("}\n")
 	}
 	dir, err := os.MkdirTemp("", "pin-images")
 	if err != nil {
-		return nil, fmt.Errorf("temp dir: %w", err)
+		return fmt.Errorf("temp dir: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	file := filepath.Join(dir, "kaio.yaml")
 	if err := os.WriteFile(file, []byte(cfg.String()), 0o600); err != nil {
-		return nil, fmt.Errorf("write config: %w", err)
+		return fmt.Errorf("write config: %w", err)
 	}
 	res := config.LoadFile(file, config.Options{Matrix: m, ClusterVersion: kube})
 	if res.Diagnostics.Errors() > 0 || res.Effective == nil {
-		return nil, fmt.Errorf("config: %v", res.Diagnostics)
+		return fmt.Errorf("config: %v", res.Diagnostics)
 	}
 	d, err := engine.Render(ctx, reg, res.Platform, res.Effective)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	refs := map[string]bool{}
+	before := len(refs)
 	for _, a := range d.Addons {
 		if a.Name != n {
 			continue
@@ -143,32 +169,42 @@ func (p *pinner) entry(ctx context.Context, m *compat.Matrix, reg *registry.Regi
 			r.Images = nil
 			chart, err := p.fetch.Fetch(ctx, compat.Chart(r.Chart))
 			if err != nil {
-				return nil, err
+				return err
 			}
 			manifest, err := helm.RenderOffline(ctx, r.HelmRelease, chart, kube)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			objs, err := helm.Decode([]byte(manifest))
 			if err != nil {
-				return nil, err
+				return err
 			}
 			for _, ref := range images.Find(objs, []byte(manifest)) {
 				refs[ref] = true
 			}
 		}
 	}
-	if len(refs) == 0 {
-		return nil, errors.New("no images rendered")
+	if len(refs) == before {
+		return fmt.Errorf("variant %q rendered no new images", variant)
 	}
+	return nil
+}
+
+func (p *pinner) pin(ctx context.Context, refs map[string]bool) ([]compat.Image, error) {
 	out := make([]compat.Image, 0, len(refs))
 	for ref := range refs {
-		if _, _, tag := images.Split(ref); tag == "" || strings.Contains(ref, "@") {
+		if _, _, tag := images.Split(ref); tag == "" {
 			return nil, fmt.Errorf("chart renders %q, which has no tag to pin", ref)
+		}
+		if _, dg, ok := strings.Cut(ref, "@"); ok {
+			// The chart pins it already; keep it so a mirror still applies.
+			out = append(out, compat.Image{Ref: ref, Digest: dg})
+			continue
 		}
 		dg, ok := p.digest[ref]
 		if !ok {
-			if dg, err = images.Resolve(ctx, p.client, ref); err != nil {
+			var err error
+			if dg, err = images.ResolveRetry(ctx, p.client, ref); err != nil {
 				return nil, err
 			}
 			p.digest[ref] = dg

@@ -145,7 +145,9 @@ func (d *decoder) decode(v reflect.Value, n *yaml.Node, path string, tags fieldT
 	case reflect.Struct:
 		d.decodeStruct(v, n, path)
 	case reflect.String:
-		if !d.expect(n, path, yaml.ScalarNode, "!!str", "a string", "quote the value, e.g. \"1.36\"") {
+		// Decimal fields (prices) may be written as YAML numbers.
+		numeric := tags.format == "decimal" && n.Kind == yaml.ScalarNode && (n.Tag == "!!int" || n.Tag == "!!float")
+		if !numeric && !d.expect(n, path, yaml.ScalarNode, "!!str", "a string", "quote the value, e.g. \"1.36\"") {
 			return
 		}
 		v.SetString(n.Value)
@@ -193,7 +195,7 @@ func (d *decoder) decode(v reflect.Value, n *yaml.Node, path string, tags fieldT
 		m := reflect.MakeMapWithSize(v.Type(), len(n.Content)/2)
 		d.eachPair(n, path, func(k, val *yaml.Node, p string) {
 			e := reflect.New(v.Type().Elem()).Elem()
-			d.decode(e, val, p, fieldTags{})
+			d.decode(e, val, p, fieldTags{enum: tags.enum, format: tags.format})
 			m.SetMapIndex(reflect.ValueOf(k.Value), e)
 		})
 		v.Set(m)
@@ -341,6 +343,12 @@ var formats = map[string]struct {
 	"url":              {regexp.MustCompile(`^https://[^\s/@]+(/\S*)?$`), 2048, "an https:// URL without credentials"},
 	"imageMirror":      {regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$`), 255, "a registry host with an optional path, without scheme, such as registry.example.com/kaio"},
 	"ociRepo":          {regexp.MustCompile(`^oci://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$`), 255, "an oci:// registry path such as oci://registry.example.com/charts"},
+	"awsRoleARN":       {regexp.MustCompile(`^arn:aws(-[a-z]+)*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`), 600, "an IAM role ARN such as arn:aws:iam::111122223333:role/ebs-csi"},
+	"awsKMSKey":        {regexp.MustCompile(`^(arn:aws(-[a-z]+)*:kms:[a-z0-9-]+:[0-9]{12}:(key|alias)/[A-Za-z0-9/_-]+|alias/[A-Za-z0-9/_-]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mrk-[0-9a-f]{32})$`), 2048, "a KMS key ID, key ARN, alias or alias ARN"},
+	"csiName":          {regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)?$`), 253, "a provisioner name such as ebs.csi.aws.com or rancher.io/local-path"},
+	"percent":          {regexp.MustCompile(`^([0-9]|[1-9][0-9]|100)%$`), 4, "a percentage such as 20%"},
+	"decimal":          {regexp.MustCompile(`^[0-9]{1,9}(\.[0-9]{1,6})?$`), 16, "a non-negative decimal number such as 0.08"},
+	"currency":         {regexp.MustCompile(`^[A-Z]{3}$`), 3, "an ISO 4217 currency code such as USD"},
 	"spdx":             {regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+-]*$`), 64, "an SPDX license identifier such as AGPL-3.0-only"},
 }
 

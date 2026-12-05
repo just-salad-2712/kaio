@@ -35,6 +35,9 @@ id_ed25519*
 *-secrets.yaml
 *.secret.yaml
 values-*.local.yaml
+# Vendored upstream chart templates (ADR-0015) are kept whole; gitleaks still
+# scans them, and they hold templates, never secret values.
+!third_party/charts/*/templates/*-secret.yaml
 .vault-token
 kaio.local.yaml
 

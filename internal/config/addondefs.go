@@ -30,6 +30,9 @@ type addonDef struct {
 	// toggles maps a compat-matrix component `disable` field (relative to
 	// spec.addons.<name>) to whether it is on (ADR-0014 license policy).
 	toggles map[string]func(*v1alpha1.Platform) bool
+	// deployed reports whether a compat-matrix component is deployed for
+	// the configuration (nil: always); others skip the license policy.
+	deployed func(component string, p *v1alpha1.Platform) bool
 }
 
 // builtinAddons is ordered by name. Profile and wiring defaults arrive with
@@ -126,6 +129,18 @@ var builtinAddons = []addonDef{
 		typed:   monitoringTyped,
 		profile: monitoringProfile,
 		toggles: map[string]func(*v1alpha1.Platform) bool{"grafana.enabled": grafanaEnabled},
+	},
+	{
+		name: "storage", defaultNamespace: "kaio-storage",
+		common: func(a *v1alpha1.Addons) *v1alpha1.AddonCommon {
+			if a.Storage == nil {
+				return nil
+			}
+			return &a.Storage.AddonCommon
+		},
+		typed:    storageTyped,
+		profile:  storageProfile,
+		deployed: storageComponentDeployed,
 	},
 }
 
