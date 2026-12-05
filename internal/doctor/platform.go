@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -35,6 +36,18 @@ func platformRules() []Rule {
 			Summary:     "A workload KAIO installed (labelled kaio.io/platform) has an image without a digest.",
 			Remediation: "Run kaio apply: KAIO pins every image by digest; an unpinned image means the workload was changed outside KAIO.",
 			Run:         imageNotPinned,
+		},
+		{
+			ID: "platform.control-plane-cert-expiring", Severity: Medium,
+			Summary:     "The API server's serving certificate expires in less than 30 days (high: less than 7 days) on a self-hosted control plane.",
+			Remediation: "Renew the control-plane certificates on every control-plane node (kubeadm: `kubeadm certs renew all`, then restart the static pods): kaio://knowledge/runbooks/kubeadm-certs-renew. KAIO cannot renew them: it needs node access.",
+			Run:         controlPlaneCertExpiring,
+		},
+		{
+			ID: "platform.addon-drift", Severity: Medium,
+			Summary:     "The cluster no longer matches the last kaio apply: a wiring object is missing, or an addon's workloads run a chart version other than the installed one.",
+			Remediation: "Run `kaio plan` to see the difference, then `kaio apply` to restore the recorded state. Changes made with helm or kubectl outside KAIO are overwritten.",
+			Run:         addonDrift,
 		},
 		{
 			ID: "platform.ingress-nginx-retired", Severity: High,
@@ -82,6 +95,7 @@ type workload struct {
 	spec                  corev1.PodSpec
 	// ready and want are the ready and desired pod counts.
 	ready, want int32
+	annotations map[string]string
 }
 
 func (e *Env) workloads(ctx context.Context) ([]workload, error) {
@@ -91,21 +105,21 @@ func (e *Env) workloads(ctx context.Context) ([]workload, error) {
 		return nil, err
 	}
 	for _, d := range deps {
-		out = append(out, workload{"Deployment", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec, d.Status.ReadyReplicas, replicas(d.Spec.Replicas)})
+		out = append(out, workload{"Deployment", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec, d.Status.ReadyReplicas, replicas(d.Spec.Replicas), d.Annotations})
 	}
 	dss, err := ListAs[appsv1.DaemonSet](ctx, e, "apps/v1", "DaemonSet")
 	if err != nil {
 		return nil, err
 	}
 	for _, d := range dss {
-		out = append(out, workload{"DaemonSet", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec, d.Status.NumberReady, d.Status.DesiredNumberScheduled})
+		out = append(out, workload{"DaemonSet", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec, d.Status.NumberReady, d.Status.DesiredNumberScheduled, d.Annotations})
 	}
 	sts, err := ListAs[appsv1.StatefulSet](ctx, e, "apps/v1", "StatefulSet")
 	if err != nil {
 		return nil, err
 	}
 	for _, s := range sts {
-		out = append(out, workload{"StatefulSet", s.Namespace, s.Name, s.Labels, s.Spec.Template.Spec, s.Status.ReadyReplicas, replicas(s.Spec.Replicas)})
+		out = append(out, workload{"StatefulSet", s.Namespace, s.Name, s.Labels, s.Spec.Template.Spec, s.Status.ReadyReplicas, replicas(s.Spec.Replicas), s.Annotations})
 	}
 	return out, nil
 }
@@ -207,4 +221,46 @@ func usesImage(spec corev1.PodSpec, prefix string) bool {
 		}
 	}
 	return false
+}
+
+// managedControlPlaneLabels are node labels of managed Kubernetes
+// services, whose providers rotate control-plane certificates.
+var managedControlPlaneLabels = []string{
+	"eks.amazonaws.com/nodegroup", "eks.amazonaws.com/compute-type",
+	"kubernetes.azure.com/cluster", "cloud.google.com/gke-nodepool",
+}
+
+const (
+	controlPlaneWarn = 30 * 24 * time.Hour
+	controlPlaneHigh = 7 * 24 * time.Hour
+)
+
+func controlPlaneCertExpiring(ctx context.Context, e *Env) ([]Finding, error) {
+	if e.APIServerCertNotAfter.IsZero() {
+		return nil, nil
+	}
+	left := e.APIServerCertNotAfter.Sub(e.Now)
+	if left >= controlPlaneWarn {
+		return nil, nil
+	}
+	nodes, err := ListAs[corev1.Node](ctx, e, "v1", "Node")
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range nodes {
+		for _, l := range managedControlPlaneLabels {
+			if _, ok := n.Labels[l]; ok {
+				return nil, nil // the provider rotates these certificates
+			}
+		}
+	}
+	sev := Medium
+	if left < controlPlaneHigh {
+		sev = High
+	}
+	return []Finding{{
+		Severity: sev,
+		Message:  fmt.Sprintf("the API server's serving certificate expires in %s", days(left)),
+		Evidence: []Evidence{trusted("TLS handshake", "certificate notAfter %s", e.APIServerCertNotAfter.UTC().Format(time.RFC3339))},
+	}}, nil
 }

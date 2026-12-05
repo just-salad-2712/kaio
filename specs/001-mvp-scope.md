@@ -104,6 +104,13 @@ Initial rules (≥ 20):
 | platform | `version-incompatible`, `image-not-pinned`, `addon-drift`, `ingress-nginx-retired` |
 | security (`--security`) | `rbac-wildcard`, `cluster-admin-binding`, `psa-not-enforced`, `privileged-container`, `default-sa-automount` |
 
+`addon-drift` compares the cluster with the installation record using only
+what `kaio-reader` can see (Helm's release storage is in Secrets): a recorded
+wiring object that is gone, or a workload of a recorded release whose
+`helm.sh/chart` label names another version of that chart (a `helm upgrade`
+outside KAIO). Wiring the reader cannot list (ConfigMaps outside the KAIO
+namespace) is not checked.
+
 ### 4.5 MCP (stdio, read-only)
 Tools: `kaio_list_addons`, `kaio_status`, `kaio_doctor`, `kaio_plan`,
 `kaio_explain_finding`, `kaio_search_knowledge`, `kaio_get_runbook`.
@@ -119,8 +126,11 @@ Resources: `kaio://config`, `kaio://catalog`, `kaio://findings/{id}`.
   docs; upstream documentation is never copied into the pack (copyright).
 
 ### 4.7 Eval harness
-Scenarios on kind under `test/eval/`; each breaks the platform, then asserts
-`doctor` + MCP return the expected finding and evidence:
+Scenarios on kind in `test/e2e/eval_test.go`, run inside the all-addons e2e
+on the platform it installed (no second install); each breaks the platform,
+then asserts `doctor` (and, from M7, MCP) return the expected finding and
+evidence. Time-based rules are judged with doctor's hidden `--assume-time`
+flag (doctor only reads, so evaluating at another time changes nothing):
 
 | ID | Scenario | Expected |
 |---|---|---|
@@ -167,8 +177,8 @@ Scenarios on kind under `test/eval/`; each breaks the platform, then asserts
 - [x] AC6: When `kaio uninstall` runs, addons are removed in reverse DAG order and CRDs remain unless `--purge`.
 
 **Doctor**
-- [ ] AC7: Eval scenarios E1–E5 each produce exactly the expected rule ID with non-empty evidence and remediation.
-- [ ] AC8: `kaio doctor --security -o sarif` produces SARIF 2.1.0 that validates against the schema.
+- [x] AC7: Eval scenarios E1–E5 each produce exactly the expected rule ID with non-empty evidence and remediation.
+- [x] AC8: `kaio doctor --security -o sarif` produces SARIF 2.1.0 that validates against the schema.
 - [x] AC9: `kaio doctor --fail-on high` exits 2 when a high finding exists, else 0.
 - [x] AC9a: On a cluster running the community ingress-nginx controller (detected by IngressClass `spec.controller: k8s.io/ingress-nginx` or controller images from `registry.k8s.io/ingress-nginx/`), `doctor` reports `platform.ingress-nginx-retired` with severity **high**, evidence listing the controller workloads and the number of Ingress objects using that class, and a link to the Gateway API migration runbook. Vendor-maintained NGINX controllers (different controller name/images) are not flagged. *(Added 2026-12-04 by maintainer override of the ADR-0010 scope freeze; the migration assistant itself is v0.3.)* *(Fixture test; the runbook ships with M7.)*
 

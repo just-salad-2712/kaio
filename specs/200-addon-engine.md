@@ -234,6 +234,7 @@ unless noted):
 | admissionregistration.k8s.io | validating/mutatingwebhookconfigurations | get, list, watch | webhook rules |
 | addon CRD groups | cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, keda.sh, kyverno.io, policies.kyverno.io, wgpolicyk8s.io, snapshot.storage.k8s.io | get, list, watch | addon status, PolicyReports |
 | core | services/proxy — **`resourceNames`: the one Prometheus Service** | get | CLI metrics access (§4.9) |
+| core | configmaps — **`resourceNames`: `argocd-cm`**, Role in the Argo CD namespace, gitops mode only | get | `gitops.argocd-app-health-disabled` (spec 210) |
 | authorization.k8s.io | selfsubjectaccessreviews | create | permission checks (no cluster change) |
 
 Addon CRD groups list their resources explicitly (never `*`); the exact

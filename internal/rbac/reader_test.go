@@ -39,7 +39,7 @@ func TestReaderGolden(t *testing.T) {
 func TestReaderIsLeastPrivilege(t *testing.T) {
 	t.Parallel()
 	forbidden := []string{"secrets", "pods/log", "pods/exec", "pods/attach", "pods/portforward", "nodes/proxy", "*"}
-	for _, opts := range []ReaderOptions{{Metrics: testMetrics}, {}, {SystemNamespace: "platform-system", Metrics: testMetrics}} {
+	for _, opts := range []ReaderOptions{{Metrics: testMetrics}, {}, {SystemNamespace: "platform-system", Metrics: testMetrics, ArgoCDNamespace: "argocd"}} {
 		var proxyRules int
 		for _, o := range Reader(opts) {
 			var rules []rbacv1.PolicyRule
@@ -102,5 +102,21 @@ func TestReaderMetricsProxyName(t *testing.T) {
 	if cm.Namespace != "platform-system" || m.Namespace != "obs" || m.Name != ReaderMetricsName ||
 		!slices.Equal(m.Rules[0].ResourceNames, []string{"prom:8080"}) {
 		t.Fatalf("unexpected roles: %+v %+v", cm.ObjectMeta, m)
+	}
+}
+
+// spec 210 AC10: in gitops mode the reader may get argocd-cm, by name only.
+func TestReaderArgoCD(t *testing.T) {
+	t.Parallel()
+	objs := Reader(ReaderOptions{ArgoCDNamespace: "argocd"})
+	a, ok := objs[len(objs)-1].(*rbacv1.Role)
+	if !ok || a.Name != ReaderArgoCDName || a.Namespace != "argocd" || len(a.Rules) != 1 ||
+		!slices.Equal(a.Rules[0].ResourceNames, []string{"argocd-cm"}) || !slices.Equal(a.Rules[0].Verbs, []string{"get"}) {
+		t.Fatalf("unexpected role: %+v", objs[len(objs)-1])
+	}
+	for _, o := range Reader(ReaderOptions{}) {
+		if r, ok := o.(*rbacv1.Role); ok && r.Name == ReaderArgoCDName {
+			t.Error("argocd role without gitops mode")
+		}
 	}
 }

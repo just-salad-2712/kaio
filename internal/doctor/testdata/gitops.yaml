@@ -1,0 +1,26 @@
+# argocd: no Application health check (210-AC10).
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: argocd-cm, namespace: argocd}
+data:
+  url: https://argocd.example.com
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: argocd-cm, namespace: argocd-ok}
+data:
+  resource.customizations.health.argoproj.io_Application: |
+    hs = {}
+    hs.status = "Progressing"
+    return hs
+---
+# Pre-1.x layout: the health check nested under resource.customizations.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: argocd-cm, namespace: argocd-legacy}
+data:
+  resource.customizations: |
+    argoproj.io/Application:
+      health.lua: |
+        hs = {}
+        return hs

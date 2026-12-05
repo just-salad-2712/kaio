@@ -99,6 +99,17 @@ status:
   phase: Pending
   conditions: [{type: PodScheduled, status: "False", reason: Unschedulable, message: "0/3 nodes are available: 3 node(s) had volume node affinity conflict."}]
 ---
+# Kubernetes 1.3x wording of the same scheduler reason.
+apiVersion: v1
+kind: Pod
+metadata: {name: db-1, namespace: apps}
+spec:
+  containers: [{name: db, image: registry.example.com/db:1.0}]
+  volumes: [{name: data, persistentVolumeClaim: {claimName: data}}]
+status:
+  phase: Pending
+  conditions: [{type: PodScheduled, status: "False", reason: Unschedulable, message: "0/3 nodes are available: 3 node(s) didn't match PersistentVolume's node affinity. preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling."}]
+---
 apiVersion: v1
 kind: Pod
 metadata: {name: user, namespace: apps}

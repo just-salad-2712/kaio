@@ -1,0 +1,4 @@
+# A managed control plane: the provider rotates its certificates.
+apiVersion: v1
+kind: Node
+metadata: {name: node-a, labels: {eks.amazonaws.com/compute-type: auto}}

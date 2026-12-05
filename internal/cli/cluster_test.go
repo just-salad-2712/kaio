@@ -36,3 +36,30 @@ func TestServiceProxyMatchesRBACName(t *testing.T) {
 		t.Errorf("path %q, want %q", got, want)
 	}
 }
+
+// spec 220 AC11: the API server certificate expiry is taken from the TLS
+// handshakes the client already makes.
+func TestServingCertRecorder(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	s := &servingCert{}
+	c := &http.Client{Transport: s.wrap(srv.Client().Transport)}
+	if !s.notAfter().IsZero() {
+		t.Fatal("expiry known before any handshake")
+	}
+	for range 2 {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+	}
+	if got, want := s.notAfter(), srv.Certificate().NotAfter; !got.Equal(want) {
+		t.Errorf("notAfter = %v, want %v", got, want)
+	}
+}

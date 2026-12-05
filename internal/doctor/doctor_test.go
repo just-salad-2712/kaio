@@ -11,8 +11,11 @@ import (
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/watch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -20,6 +23,7 @@ import (
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
 	"github.com/just-salad-2712/kaio/internal/kube"
+	"github.com/just-salad-2712/kaio/internal/record"
 )
 
 // now is the fixed time fixtures are written against.
@@ -63,8 +67,18 @@ func newFake(t *testing.T, docs string) *fakeReader {
 	return f
 }
 
-func (f *fakeReader) Get(context.Context, client.ObjectKey, client.Object, ...client.GetOption) error {
-	panic("doctor rules list, they never get")
+// Get serves the only object a rule gets by name: a ConfigMap.
+func (f *fakeReader) Get(_ context.Context, key client.ObjectKey, obj client.Object, _ ...client.GetOption) error {
+	cm, ok := obj.(*corev1.ConfigMap)
+	if !ok {
+		panic("doctor rules get only ConfigMaps")
+	}
+	for _, u := range f.objs["v1/ConfigMap"] {
+		if u.GetNamespace() == key.Namespace && u.GetName() == key.Name {
+			return runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, cm)
+		}
+	}
+	return apierrors.NewNotFound(schema.GroupResource{Resource: "configmaps"}, key.Name)
 }
 
 func (f *fakeReader) Watch(context.Context, client.ObjectList, ...client.ListOption) (watch.Interface, error) {
@@ -83,6 +97,10 @@ func (f *fakeReader) List(_ context.Context, list client.ObjectList, opts ...cli
 		return kube.ErrSecretAccess
 	}
 	key := l.GetAPIVersion() + "/" + kind
+	if key == "v1/ConfigMap" {
+		// The reader may list ConfigMaps only in the KAIO namespace.
+		return apierrors.NewForbidden(schema.GroupResource{Resource: "configmaps"}, "", nil)
+	}
 	if !f.served[key] {
 		return &meta.NoKindMatchError{GroupKind: schema.GroupKind{Group: gvk.Group, Kind: kind}}
 	}
@@ -171,6 +189,29 @@ func TestRules(t *testing.T) {
 		e.Config = &v1alpha1.Platform{}
 		e.Config.Spec.Addons.CertManager = &v1alpha1.CertManagerAddon{DefaultIssuer: "kaio-unused"}
 	}
+	gitops := func(ns string) func(*Env) {
+		return func(e *Env) {
+			e.Config = &v1alpha1.Platform{}
+			e.Config.Spec.Delivery = &v1alpha1.DeliverySpec{Mode: v1alpha1.DeliveryGitOps, ArgoCD: &v1alpha1.ArgoCDSpec{Namespace: ns}}
+		}
+	}
+	certIn := func(d time.Duration) func(*Env) {
+		return func(e *Env) { e.APIServerCertNotAfter = now.Add(d) }
+	}
+	day := 24 * time.Hour
+	recorded := func(e *Env) {
+		e.Record = &record.Record{
+			Addons: []record.Addon{
+				{Name: "keda", Releases: []record.Release{{Name: "kaio-keda", Namespace: "keda", Chart: record.Chart{Name: "keda", Version: "2.18.0"}}}},
+				{Name: "cert-manager", Releases: []record.Release{{Name: "kaio-cert-manager", Namespace: "cert-manager", Chart: record.Chart{Name: "cert-manager", Version: "v1.19.1"}}}},
+			},
+			Wiring: []record.ObjectRef{
+				{APIVersion: "monitoring.coreos.com/v1", Kind: "ServiceMonitor", Namespace: "keda", Name: "kaio-keda-operator"},
+				{APIVersion: "monitoring.coreos.com/v1", Kind: "PrometheusRule", Namespace: "keda", Name: "kaio-keda"},
+				{APIVersion: "v1", Kind: "ConfigMap", Namespace: "keda", Name: "kaio-prometheus"},
+			},
+		}
+	}
 	for _, c := range []struct {
 		id, file string
 		mod      func(*Env)
@@ -203,8 +244,24 @@ func TestRules(t *testing.T) {
 		{"platform.ingress-nginx-retired", "platform.yaml", nil, []string{"high -"}},
 		{"platform.version-incompatible", "platform.yaml", func(e *Env) { e.KubeVersion = "1.30" }, []string{"high -"}},
 		{"platform.version-incompatible", "platform.yaml", nil, nil},
+		// 220-AC11: self-hosted control planes only; unknown expiry is quiet.
+		{"platform.control-plane-cert-expiring", "platform.yaml", certIn(20 * day), []string{"medium -"}},
+		{"platform.control-plane-cert-expiring", "platform.yaml", certIn(3 * day), []string{"high -"}},
+		{"platform.control-plane-cert-expiring", "platform.yaml", certIn(60 * day), nil},
+		{"platform.control-plane-cert-expiring", "platform.yaml", nil, nil},
+		{"platform.control-plane-cert-expiring", "managed.yaml", certIn(3 * day), nil},
+		// A deleted wiring object and a helm upgrade outside KAIO; ConfigMaps
+		// outside the KAIO namespace are not visible to the reader.
+		{"platform.addon-drift", "drift.yaml", recorded, []string{"medium Deployment/keda/kaio-keda-operator", "medium PrometheusRule/keda/kaio-keda"}},
+		{"platform.addon-drift", "drift.yaml", nil, nil},
+		// 210-AC10: argocd-cm without the Application health check.
+		{"gitops.argocd-app-health-disabled", "gitops.yaml", gitops("argocd"), []string{"medium ConfigMap/argocd/argocd-cm"}},
+		{"gitops.argocd-app-health-disabled", "gitops.yaml", gitops("argocd-ok"), nil},
+		{"gitops.argocd-app-health-disabled", "gitops.yaml", gitops("argocd-legacy"), nil},
+		{"gitops.argocd-app-health-disabled", "gitops.yaml", gitops("elsewhere"), nil},
+		{"gitops.argocd-app-health-disabled", "gitops.yaml", nil, nil},
 		{"storage.pvc-pending", "storage.yaml", nil, []string{"high PersistentVolumeClaim/apps/waiting"}},
-		{"storage.volume-node-affinity-conflict", "storage.yaml", nil, []string{"high Pod/apps/db-0"}},
+		{"storage.volume-node-affinity-conflict", "storage.yaml", nil, []string{"high Pod/apps/db-0", "high Pod/apps/db-1"}},
 		{"storage.pv-released-orphan", "storage.yaml", nil, []string{"low PersistentVolume/pv-orphan"}},
 		{"storage.pvc-stuck-terminating", "storage.yaml", nil, []string{"medium PersistentVolumeClaim/apps/leaving"}},
 		{"storage.volumeattachment-stuck", "storage.yaml", nil, []string{"high VolumeAttachment/csi-attach-stuck"}},

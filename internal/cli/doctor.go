@@ -35,6 +35,7 @@ func newDoctorCommand() *cobra.Command {
 		failOn   string
 		security bool
 		addon    string
+		at       string
 	)
 	cmd := &cobra.Command{
 		Use:   "doctor",
@@ -72,6 +73,14 @@ Exit codes: 0 no finding at or above --fail-on (or no --fail-on), 1 error,
 					return usageError{err: fmt.Errorf("invalid --addon %q: use one of %s", addon, strings.Join(names, ", "))}
 				}
 			}
+			clock := now()
+			if at != "" {
+				t, err := time.Parse(time.RFC3339, at)
+				if err != nil {
+					return usageError{err: fmt.Errorf("invalid --assume-time: %w", err)}
+				}
+				clock = t
+			}
 			ctx := cmd.Context()
 			s, err := open(ctx, &f, cmd.ErrOrStderr())
 			if err != nil {
@@ -79,8 +88,9 @@ Exit codes: 0 no finding at or above --fail-on (or no --fail-on), 1 error,
 			}
 			rc := kube.NewReadClient(s.conn.Client)
 			env := &doctor.Env{
-				Client: rc, Now: now(), Config: s.config.Platform, Platform: s.platform,
+				Client: rc, Now: clock, Config: s.config.Platform, Platform: s.platform,
 				KubeVersion: s.conn.Version, Namespaces: map[string]string{}, Installed: map[string]string{},
+				APIServerCertNotAfter: s.conn.APIServerCertNotAfter,
 			}
 			for _, a := range s.desired.Addons {
 				env.Namespaces[a.Name] = a.Namespace
@@ -88,6 +98,7 @@ Exit codes: 0 no finding at or above --fail-on (or no --fail-on), 1 error,
 			rec, err := record.Load(ctx, s.readStore(), s.platform)
 			switch {
 			case err == nil:
+				env.Record = rec
 				for _, a := range rec.Addons {
 					env.Installed[a.Name] = a.Version
 				}
@@ -114,6 +125,10 @@ Exit codes: 0 no finding at or above --fail-on (or no --fail-on), 1 error,
 	cmd.Flags().StringVar(&failOn, "fail-on", "", "exit 2 when a finding has this severity or higher: info|low|medium|high|critical")
 	cmd.Flags().BoolVar(&security, "security", false, "also run the security rules")
 	cmd.Flags().StringVar(&addon, "addon", "", "run only the rules of this addon")
+	// Eval scenarios (spec 001 §4.7) judge time-based rules without waiting:
+	// doctor only reads, so evaluating at another time changes no state.
+	cmd.Flags().StringVar(&at, "assume-time", "", "evaluate time-based rules as of this RFC 3339 time (testing)")
+	_ = cmd.Flags().MarkHidden("assume-time")
 	return cmd
 }
 

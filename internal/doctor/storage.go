@@ -13,16 +13,15 @@ import (
 )
 
 const (
-	storageAddon       = "storage"
-	annotationDefault  = "storageclass.kubernetes.io/is-default-class"
-	annotationLimit    = "resize.topolvm.io/storage_limit"
-	ebsProvisioner     = "ebs.csi.aws.com"
-	labelZone          = "topology.kubernetes.io/zone"
-	pvcPendingWait     = 5 * time.Minute
-	pvReleasedWait     = 24 * time.Hour
-	terminatingWait    = 10 * time.Minute
-	attachmentWait     = 10 * time.Minute
-	volumeAffinityText = "volume node affinity conflict"
+	storageAddon      = "storage"
+	annotationDefault = "storageclass.kubernetes.io/is-default-class"
+	annotationLimit   = "resize.topolvm.io/storage_limit"
+	ebsProvisioner    = "ebs.csi.aws.com"
+	labelZone         = "topology.kubernetes.io/zone"
+	pvcPendingWait    = 5 * time.Minute
+	pvReleasedWait    = 24 * time.Hour
+	terminatingWait   = 10 * time.Minute
+	attachmentWait    = 10 * time.Minute
 )
 
 // Thresholds of the storage rules: spec 230 §4.3.
@@ -149,7 +148,7 @@ func volumeNodeAffinityConflict(ctx context.Context, e *Env) ([]Finding, error) 
 		}
 		var msg string
 		for _, c := range p.Status.Conditions {
-			if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse && strings.Contains(c.Message, volumeAffinityText) {
+			if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse && volumeAffinityConflict(c.Message) {
 				msg = c.Message
 			}
 		}
@@ -519,4 +518,17 @@ func (e *Env) class(ctx context.Context, name string) (*storagev1.StorageClass, 
 		return nil, err
 	}
 	return classes[name], nil
+}
+
+// volumeAffinityTexts are the scheduler's reasons for a volume in a zone
+// the pod cannot run in: VolumeBinding before and since Kubernetes 1.3x,
+// and VolumeZone.
+var volumeAffinityTexts = []string{
+	"volume node affinity conflict",
+	"didn't match PersistentVolume's node affinity",
+	"had no available volume zone",
+}
+
+func volumeAffinityConflict(msg string) bool {
+	return slices.ContainsFunc(volumeAffinityTexts, func(t string) bool { return strings.Contains(msg, t) })
 }

@@ -40,9 +40,11 @@ jobs:
       - name: Install kind
         run: go install "sigs.k8s.io/kind@${KIND_VERSION}"
       - name: Create cluster
-        run: kind create cluster --name kaio-e2e --image "${KIND_NODE_IMAGE}" --wait 180s
+        run: kind create cluster --name kaio-e2e --image "${KIND_NODE_IMAGE}" --config test/e2e/kind.yaml --wait 180s
       - name: e2e
         run: make e2e
+        env:
+          KAIO_E2E_SHORT_CERTS: "1"
       - name: Cluster state on failure
         if: failure()
         run: |
