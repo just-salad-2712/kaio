@@ -250,17 +250,17 @@ query Prometheus with PromQL, read-only:
 - [x] AC3: A `Hard` dependency that is disabled yields `E_DEPENDENCY_MISSING` in `validate`.
 - [x] AC4: `Render` and `Wiring` of every built-in addon are pure: golden-file tests pass with no cluster and no network.
 - [x] AC5: `ReadClient` returns an error for any `Secret` get/list/watch and exposes no write methods (compile-time + unit test).
-- [ ] AC6: On kind, applying the same config twice results in an empty second plan and zero write API calls (audit + API server audit log check).
+- [x] AC6: On kind, applying the same config twice results in an empty second plan and zero write API calls (audit + API server audit log check).
 - [ ] AC7: With `monitoring` disabled then enabled, `ServiceMonitor`s for the other addons appear; disabling again removes them.
-- [ ] AC8: A pre-existing, non-KAIO Helm release of an addon causes `E_FOREIGN_RELEASE` in `plan` and no changes.
+- [x] AC8: A pre-existing, non-KAIO Helm release of an addon causes `E_FOREIGN_RELEASE` in `plan` and no changes.
 - [x] AC9: Two concurrent `kaio apply` runs: exactly one proceeds; the other exits with `E_LOCKED`.
 - [x] AC10: A chart whose digest differs from the matrix fails with `E_ARTIFACT_DIGEST` before any API call.
 - [ ] AC11: Every image in rendered manifests is referenced by digest; with `imageMirror` set, every image starts with the mirror prefix.
-- [ ] AC12: A failing upgrade of one addon rolls back only that release; other addons remain unchanged and Ready.
-- [ ] AC13: `kaio apply --plan p.json` refuses when the cluster changed after the plan was created (`E_PLAN_STALE`).
+- [x] AC12: A failing upgrade of one addon rolls back only that release; other addons remain unchanged and Ready.
+- [x] AC13: `kaio apply --plan p.json` refuses when the cluster changed after the plan was created (`E_PLAN_STALE`).
 - [x] AC14: `kaio rbac --role reader` contains no rule granting access to `secrets` and no write verbs.
-- [ ] AC15: With only `kaio-reader`, `kaio plan` succeeds in `client` mode, reports `diffMode: client`, and issues no dry-run or write requests (API audit log check).
-- [ ] AC16: After `kaio apply`, the installation record exists, contains no Secret data, and `kaio status` reads versions from it without any `secrets` request.
+- [x] AC15: With only `kaio-reader`, `kaio plan` succeeds in `client` mode, reports `diffMode: client`, and issues no dry-run or write requests (API audit log check).
+- [x] AC16: After `kaio apply`, the installation record exists, contains no Secret data, and `kaio status` reads versions from it without any `secrets` request.
 - [x] AC17: `kaio rbac --role reader` equals the §4.8 inventory exactly (golden test); it grants no `secrets`, `pods/log`, `pods/exec`, `nodes/proxy`, cluster-wide `configmaps`, or write verbs, and `services/proxy` only with a single `resourceNames` entry.
 - [ ] AC18: Upgrading an addon whose chart ships CRDs in `crds/` updates those CRDs (server-side apply) before the release upgrade; uninstall without `--purge` leaves CRDs in place.
 - [ ] AC19: With `spec.metrics.url` pointing to an external Prometheus, metric-based rules work; with metrics unreachable, they emit `metrics-unavailable` and no other metric finding.

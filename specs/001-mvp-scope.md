@@ -148,11 +148,11 @@ Scenarios on kind under `test/eval/`; each breaks the platform, then asserts
 ## 6. Acceptance Criteria
 **Install & lifecycle**
 - [ ] AC1: Given an empty kind cluster and the sample `kaio.yaml`, when `kaio apply` runs, then all 4 addons are Ready and wiring objects exist, within 10 minutes.
-- [ ] AC2: Given AC1 completed, when `kaio apply` runs again, then the plan reports zero changes and no resources are modified.
+- [x] AC2: Given AC1 completed, when `kaio apply` runs again, then the plan reports zero changes and no resources are modified.
 - [ ] AC3: Given an addon/Kubernetes version combination not in the compat matrix, when `kaio plan` runs, then it exits non-zero with `platform.version-incompatible` before any change.
 - [ ] AC4: Given `monitoring` disabled, when `kaio apply` runs, then no ServiceMonitor or PrometheusRule objects are created and KEDA has no default Prometheus address.
 - [ ] AC5: Given `registry.mirror` set, when `kaio plan -o json` runs, then every image and chart reference points to the mirror.
-- [ ] AC6: When `kaio uninstall` runs, addons are removed in reverse DAG order and CRDs remain unless `--purge`.
+- [x] AC6: When `kaio uninstall` runs, addons are removed in reverse DAG order and CRDs remain unless `--purge`.
 
 **Doctor**
 - [ ] AC7: Eval scenarios E1–E5 each produce exactly the expected rule ID with non-empty evidence and remediation.

@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"sort"
+	"strings"
 	"time"
 
 	"helm.sh/helm/v4/pkg/action"
@@ -271,15 +272,46 @@ func (e *Executor) applyCRDs(ctx context.Context, ch *chartv2.Chart, dryRun bool
 	return changes, nil
 }
 
+// WebhookWait bounds how long ApplyObjects retries while an addon's
+// admission webhook is still starting (e.g. cert-manager right after install).
+var WebhookWait = 2 * time.Minute
+
 // ApplyObjects implements engine.Cluster.
 func (e *Executor) ApplyObjects(ctx context.Context, objs []*unstructured.Unstructured) error {
 	for _, o := range objs {
-		err := e.Client.Apply(ctx, client.ApplyConfigurationFromUnstructured(o.DeepCopy()), client.FieldOwner(engine.FieldManager), client.ForceOwnership)
-		if err != nil {
+		apply := func(ctx context.Context) error {
+			return e.Client.Apply(ctx, client.ApplyConfigurationFromUnstructured(o.DeepCopy()), client.FieldOwner(engine.FieldManager), client.ForceOwnership)
+		}
+		if err := retryTransient(ctx, WebhookWait, apply); err != nil {
 			return fmt.Errorf("apply %s %s/%s: %w", o.GetKind(), o.GetNamespace(), o.GetName(), err)
 		}
 	}
 	return nil
+}
+
+// retryTransient retries fn while it fails with errors that clear up on
+// their own: webhooks not yet serving, CRDs not yet established.
+func retryTransient(ctx context.Context, limit time.Duration, fn func(context.Context) error) error {
+	deadline := time.Now().Add(limit)
+	delay := time.Second
+	for {
+		err := fn(ctx)
+		if err == nil || !transient(err) || time.Now().Add(delay).After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Join(err, ctx.Err())
+		case <-time.After(delay):
+		}
+		delay = min(2*delay, 10*time.Second)
+	}
+}
+
+func transient(err error) bool {
+	return apierrors.IsInternalError(err) || apierrors.IsServiceUnavailable(err) || apierrors.IsTimeout(err) ||
+		apierrors.IsTooManyRequests(err) || meta.IsNoMatchError(err) ||
+		strings.Contains(err.Error(), "failed calling webhook")
 }
 
 // DeleteObjects implements engine.Cluster. Objects that are gone, whose kind

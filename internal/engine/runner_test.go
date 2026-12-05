@@ -181,6 +181,18 @@ func TestApplyLifecycle(t *testing.T) {
 		t.Fatalf("stale plan: %v", err)
 	}
 
+	// An empty plan is stale too once the platform changed after it.
+	dKeda := render(t, head+"    cert-manager:\n      enabled: true\n      issuers: [{name: selfsigned, selfSigned: {}}]\n    keda: {enabled: true, values: {replicaCount: 3}}\n")
+	if err := r.Apply(ctx, dKeda, must(r.Plan(ctx, dKeda, DiffClient))); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Apply(ctx, d, p2); errs.CodeOf(err) != errs.EPlanStale {
+		t.Fatalf("stale empty plan: %v", err)
+	}
+	if err := r.Apply(ctx, d, must(r.Plan(ctx, d, DiffClient))); err != nil {
+		t.Fatal(err)
+	}
+
 	// Disable keda and drop the issuer: keda uninstalled, wiring pruned.
 	d2 := render(t, head+"    cert-manager: {enabled: true}\n    keda: {enabled: false}\n")
 	p3, err := r.Plan(ctx, d2, DiffServer)

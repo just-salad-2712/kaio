@@ -138,7 +138,16 @@ func (r *Runner) Apply(ctx context.Context, d *Desired, p *Plan) (err error) {
 		return err
 	}
 	if p.Empty() && p.BaseRecord != "" {
-		// Nothing to change: no lock, no record update, no API writes (AC6).
+		// Nothing to change: no lock, no record update, no API writes (AC6),
+		// but a stale plan is still refused.
+		rec, err := r.loadRecord(ctx, d.Platform)
+		if err != nil {
+			return err
+		}
+		if err := checkFresh(d, rec, p); err != nil {
+			r.audit(ctx, store.AuditEvent{Command: "apply", Platform: d.Platform, PlanHash: p.Hash, Result: store.AuditRefused, Code: string(errs.CodeOf(err))})
+			return err
+		}
 		r.audit(ctx, store.AuditEvent{Command: "apply", Platform: d.Platform, PlanHash: p.Hash, Result: store.AuditSuccess})
 		return nil
 	}

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/common"
@@ -279,5 +280,30 @@ func TestWiring(t *testing.T) {
 	}
 	if err := f.exec.Client.Get(ctx, client.ObjectKey{Namespace: "demo", Name: "theirs"}, got); err != nil {
 		t.Fatal("foreign object deleted")
+	}
+}
+
+func TestRetryTransient(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	webhook := errors.New(`Internal error occurred: failed calling webhook "webhook.cert-manager.io": connection refused`)
+	n := 0
+	err := retryTransient(ctx, 10*time.Second, func(context.Context) error {
+		if n++; n < 3 {
+			return webhook
+		}
+		return nil
+	})
+	if err != nil || n != 3 {
+		t.Fatalf("err=%v n=%d", err, n)
+	}
+	n = 0
+	permanent := errors.New("forbidden")
+	if err := retryTransient(ctx, 10*time.Second, func(context.Context) error { n++; return permanent }); !errors.Is(err, permanent) || n != 1 {
+		t.Fatalf("permanent: err=%v n=%d", err, n)
+	}
+	n = 0
+	if err := retryTransient(ctx, 0, func(context.Context) error { n++; return webhook }); err == nil || n != 1 {
+		t.Fatalf("no budget: err=%v n=%d", err, n)
 	}
 }
