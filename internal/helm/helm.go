@@ -125,6 +125,7 @@ func load(chart []byte) (*chartv2.Chart, error) {
 // Install implements engine.Cluster: CRDs of crds/ first (server-side
 // apply), then the release with server-side apply, waiting for readiness.
 func (e *Executor) Install(ctx context.Context, r addon.HelmRelease, chart []byte, dryRun bool) ([]engine.ObjectChange, error) {
+	e.refresh() // CRDs installed by earlier releases (e.g. kyverno before kyverno-policies)
 	ch, err := load(chart)
 	if err != nil {
 		return nil, err
@@ -168,6 +169,7 @@ func (e *Executor) Install(ctx context.Context, r addon.HelmRelease, chart []byt
 
 // Upgrade implements engine.Cluster.
 func (e *Executor) Upgrade(ctx context.Context, r addon.HelmRelease, chart []byte, dryRun bool) ([]engine.ObjectChange, error) {
+	e.refresh() // CRDs installed by earlier releases (e.g. kyverno before kyverno-policies)
 	ch, err := load(chart)
 	if err != nil {
 		return nil, err
@@ -291,10 +293,14 @@ func (e *Executor) applyCRDs(ctx context.Context, ch *chartv2.Chart, dryRun bool
 			return nil, err
 		}
 	}
+	e.refresh()
+	return nil, nil
+}
+
+func (e *Executor) refresh() {
 	if e.Refresh != nil {
 		e.Refresh()
 	}
-	return nil, nil
 }
 
 // CRDWait bounds the wait for an applied CRD to be served.
