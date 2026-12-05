@@ -99,6 +99,13 @@ type Addon interface {
 6. **Wire** — server-side apply of wiring objects with field manager `kaio`.
 7. **Verify** — `Readiness` for all; summary + audit record.
 
+Server-mode object diff: the release manifest of a Helm server-side dry-run is
+compared object by object with the deployed release's manifest (create /
+update / delete; contents are only hashed, so Secrets show by name); CRDs of
+`crds/` are compared with a server-side-apply dry-run. Helm keeps its release
+storage in Secrets of the release namespace, which only the applier identity
+reads; read paths use the installation record (§4.4).
+
 Plans have a content hash; `kaio apply --plan <file>` applies exactly that
 plan and refuses if the cluster drifted since it was produced.
 

@@ -45,6 +45,10 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 - 2026-12-05 — spec 200 §4.4: the installation record (not the Lease) is the first `Store`
   Kubernetes-backend user; the Lease lock uses the API directly. §4.8: explicit CRD resources
   and `<service>:<port>` proxy resource name.
+- 2026-12-05 — spec 200 §4.3: hash-based change detection (`baseRecord`, per-release input
+  hashes); server-mode object diff is per object of the Helm server dry-run manifest vs the
+  deployed manifest (contents hashed, never shown); Helm keeps release storage in Secrets
+  of the release namespace (applier identity only).
 
 Post-beta items live in [`backlog-v0.2.md`](backlog-v0.2.md).
 
