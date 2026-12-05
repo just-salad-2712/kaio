@@ -4,7 +4,7 @@ title: GitOps render (Argo CD / plain manifests) and OCI chart for kaio-server
 status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-100, spec-200, spec-500, ADR-0007, ADR-0009]
+related: [spec-100, spec-200, spec-500, ADR-0007, ADR-0009, ADR-0018]
 personas: [P1, P2, P5]
 use_cases: [UC1, UC11, UC13]
 ---
@@ -131,7 +131,8 @@ templates) as values, so a Helm source in Argo CD would deploy tags.*
   configuration) are kept; their decoded data is scanned too.
 
 ### 4.6 OCI chart for kaio-server
-- Chart `charts/kaio-server` in this repo, published to
+- Chart `charts/kaio-server` in this repo (embedded in the binary for
+  `kaio apply`, ADR-0018), published to
   `oci://ghcr.io/just-salad-2712/charts/kaio-server` on release, **signed with
   cosign** and accompanied by provenance.
 - Values mirror `spec.server` (spec 500 §4.1); same hardening defaults;

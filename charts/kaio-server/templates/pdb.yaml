@@ -1,0 +1,12 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kaio-server
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kaio-server.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "kaio-server.selector" . | nindent 6 }}

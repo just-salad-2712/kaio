@@ -73,19 +73,4 @@ The applier role is generated from rendered addons and arrives with apply.`,
 	return cmd
 }
 
-// metricsService returns the Prometheus Service the CLI reaches through the
-// API server proxy, or nil when metrics come from an external URL.
-func metricsService(p *v1alpha1.Platform) *rbac.MetricsService {
-	m := p.Spec.Metrics
-	if m != nil && m.Source == v1alpha1.MetricsExternal {
-		if s := m.ServiceRef; s != nil {
-			return &rbac.MetricsService{Namespace: s.Namespace, Name: s.Name, Port: s.Port}
-		}
-		return nil
-	}
-	ns := defaultMonitoringNS
-	if mon := p.Spec.Addons.Monitoring; mon != nil && mon.Namespace != "" {
-		ns = mon.Namespace
-	}
-	return &rbac.MetricsService{Namespace: ns, Name: kaioPrometheusService, Port: kaioPrometheusPort}
-}
+func metricsService(p *v1alpha1.Platform) *rbac.MetricsService { return rbac.MetricsFor(p) }

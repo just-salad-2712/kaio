@@ -1,0 +1,107 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kaio-server
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kaio-server.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      {{- include "kaio-server.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kaio-server.labels" . | nindent 8 }}
+      annotations:
+        kaio.io/config-hash: {{ .Values.config | sha256sum }}
+    spec:
+      serviceAccountName: kaio-server
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "kaio-server.selector" . | nindent 14 }}
+      containers:
+        - name: server
+          image: {{ include "kaio-server.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - server
+            - --file=/etc/kaio/kaio.yaml
+            - --listen=:{{ .Values.ports.https }}
+            - --metrics-listen=:{{ .Values.ports.metrics }}
+            - --tls-cert=/etc/kaio/tls/tls.crt
+            - --tls-key=/etc/kaio/tls/tls.key
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: https
+              containerPort: {{ .Values.ports.https }}
+            - name: metrics
+              containerPort: {{ .Values.ports.metrics }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: metrics
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 10
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/kaio
+              readOnly: true
+            - name: tls
+              mountPath: /etc/kaio/tls
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: kaio-server-config
+        - name: tls
+          secret:
+            secretName: {{ .Values.tls.secretName }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

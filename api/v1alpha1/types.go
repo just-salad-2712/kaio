@@ -287,8 +287,11 @@ type AuditSpec struct {
 
 // ServerSpec configures the built-in kaio-server component (spec 500 §4.1).
 type ServerSpec struct {
-	Enabled      *bool          `json:"enabled,omitempty"`
-	Replicas     *int           `json:"replicas,omitempty" kaio:"min=1"`
+	Enabled  *bool `json:"enabled,omitempty"`
+	Replicas *int  `json:"replicas,omitempty" kaio:"min=1"`
+	// Image is the kaio-server image by digest (repository@sha256:...);
+	// release binaries default to the image of their release (ADR-0018).
+	Image        string         `json:"image,omitempty"`
 	ScanInterval string         `json:"scanInterval,omitempty" kaio:"format=duration"`
 	TLS          *ServerTLS     `json:"tls,omitempty"`
 	Auth         *ServerAuth    `json:"auth,omitempty"`

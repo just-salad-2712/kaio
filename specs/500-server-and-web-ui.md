@@ -4,7 +4,7 @@ title: kaio-server and read-only Web UI (beta)
 status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-001, spec-200, spec-300, ADR-0005, ADR-0006, ADR-0007, ADR-0008]
+related: [spec-001, spec-200, spec-300, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0017, ADR-0018]
 personas: [P1, P2, P3, P4]
 use_cases: [UC4, UC6, UC7, UC8, UC9, UC13]
 ---
@@ -34,10 +34,12 @@ MCP endpoint — without handing anyone cluster write access or Secrets.
 ### 4.1 Deployment
 - Built-in component enabled with `spec.server.enabled: true` in `kaio.yaml`
   (spec 100 extended with the `server` block below); installed by the engine
-  like an addon, from a signed chart in this repo.
+  like an addon, from a signed chart in this repo: `charts/kaio-server`,
+  embedded in the binary and installed last as component `server` (ADR-0018).
 - Namespace `kaio-system`; Deployment with 2 replicas, PDB `minAvailable: 1`,
-  topology spread across nodes. `ServiceAccount` bound to `kaio-reader` plus
-  one namespaced Role in `kaio-system` (see §4.2 and ADR-0013): `leases`
+  topology spread across nodes. `ServiceAccount` `kaio-server` bound to its own
+  ClusterRole `kaio-server` (the `kaio-reader` rules, generated from the same
+  code, ADR-0018) plus one namespaced Role in `kaio-system` (see §4.2 and ADR-0013): `leases`
   (get/create/update), `configmaps` (get/list/watch/create/update/delete) for
   KAIO's own reports and audit buffer, and `get` on the named Secrets in §5.
   In `kubernetes` auth mode it may also `create` `tokenreviews`: a review
@@ -50,7 +52,9 @@ MCP endpoint — without handing anyone cluster write access or Secrets.
   host (discovery, JWKS, token endpoint). Egress to the IdP may go through a
   configured HTTPS proxy.
 - Image: distroless static, signed (cosign), digest-pinned; it runs the
-  release binary as `kaio server` (ADR-0017).
+  release binary as `kaio server` (ADR-0017). Release builds carry the image
+  digest; `server.image` (a reference by `@sha256:` digest) overrides it, and
+  with neither validation fails with `E_SERVER_IMAGE` (ADR-0018).
 
 ```yaml
 spec:
@@ -58,8 +62,9 @@ spec:
     enabled: true
     replicas: 2
     scanInterval: 10m
+    image: ""                      # optional; <repo>@sha256:<digest> (ADR-0018)
     tls:
-      certManager: true            # issue via cert-manager when enabled (wiring)
+      certManager: true            # Certificate from cert-manager's defaultIssuer, in the chart
       secretName: ""               # or bring your own TLS Secret (reference only)
     auth:
       mode: oidc                   # oidc | kubernetes (default)
@@ -161,21 +166,21 @@ records without argument values).
 - **Threat model:** STRIDE analysis for the server is part of spec 400.
 
 ## 6. Acceptance Criteria
-- [ ] AC1: With `server.enabled: true`, `kaio apply` on kind deploys 2 Ready replicas; deleting the leader causes the other to take over scans within 30 s.
-- [ ] AC2: The server ServiceAccount can perform no write and no `secrets` access except `get` on the two named Secrets (RBAC test via `SubjectAccessReview`).
+- [x] AC1: With `server.enabled: true`, `kaio apply` on kind deploys 2 Ready replicas; deleting the leader causes the other to take over scans within 30 s.
+- [x] AC2: The server ServiceAccount can perform no write and no `secrets` access except `get` on the two named Secrets (RBAC test via `SubjectAccessReview`).
 - [x] AC3: Every UI page, API route, and `/mcp` returns 401 without credentials, and 403 for an authenticated identity outside `allowedGroups` (M8b: API, `/mcp` and every other path; UI pages re-checked in M9).
 - [x] AC4: Config with `server.enabled: true` and empty `auth.allowedGroups` fails validation with `E_SERVER_AUTH`, in either auth mode (amended 2026-12-05, M8a: `allowedGroups` moved from `auth.oidc` to `auth`, which also serves `kubernetes` mode).
 - [ ] AC5: OIDC login with a mock IdP succeeds; tokens with wrong audience, issuer, nonce, or expired are rejected.
 - [ ] AC6: All responses carry the headers in §4.5; CSP blocks an injected inline script (browser test).
 - [ ] AC7: An event containing `<script>` and injection text renders escaped inside a marked untrusted block (E6 in browser).
-- [ ] AC8: No response, log line, metric label, or audit record contains canary Secret values, session cookies, or bearer tokens (E7 extended).
-- [ ] AC9: MCP over `/mcp` passes the spec 300 contract tests with bearer auth.
+- [x] AC8: No response, log line, metric label, or audit record contains canary Secret values, session cookies, or bearer tokens (E7 extended; M8c: API, `/mcp`, logs and metrics on kind; session cookies re-checked in M9).
+- [x] AC9: MCP over `/mcp` passes the spec 300 contract tests with bearer auth.
 - [x] AC10: Plain HTTP is refused when bound to a non-loopback address.
 - [ ] AC11: `kaio ui` binds only to 127.0.0.1; the one-time token works once and then expires.
 - [x] AC12: Rate limits return 429 with `Retry-After` when exceeded.
-- [ ] AC13: Container runs as non-root with read-only root filesystem and no capabilities (pod spec test + Kyverno `restricted` policies pass).
+- [x] AC13: Container runs as non-root with read-only root filesystem and no capabilities (pod spec test + Kyverno `restricted` policies pass; amended 2026-12-05, M8c: the kind e2e runs the pods in a namespace enforcing the `restricted` Pod Security Standard, which checks the same controls without installing Kyverno).
 - [ ] AC14: Web UI pages meet WCAG 2.1 AA color contrast and are keyboard navigable (automated axe check).
-- [ ] AC15: The server identity can write only `leases` and `configmaps` in `kaio-system` (plus `get` on the two named Secrets); any write elsewhere is denied (SubjectAccessReview matrix test).
+- [x] AC15: The server identity can write only `leases` and `configmaps` in `kaio-system` (plus `get` on the two named Secrets); any write elsewhere is denied (SubjectAccessReview matrix test).
 - [ ] AC16: With NetworkPolicy enforced (kind + Calico in CI), egress to any destination other than DNS, API server, Prometheus, and the configured IdP fails.
 - [x] AC17: A scan producing > 2 MiB of findings is stored in multiple chunks ≤ 512 KiB, read back losslessly, and only the last 3 scans remain.
 

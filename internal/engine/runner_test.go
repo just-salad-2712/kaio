@@ -379,3 +379,26 @@ func TestApplyEarlyWiring(t *testing.T) {
 		t.Fatalf("wiring = %v", c.wiring)
 	}
 }
+
+// ADR-0018: the server's Certificate needs the ClusterIssuers, so the
+// wiring phase runs before the server release.
+func TestApplyWiringBeforeServer(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	c := newFakeCluster()
+	r, _, _ := newRunner(c)
+	cfg := head + "    cert-manager:\n      enabled: true\n      defaultIssuer: selfsigned\n      issuers: [{name: selfsigned, selfSigned: {}}]\n" +
+		"  server:\n    enabled: true\n    image: registry.example.com/kaio@sha256:" + strings.Repeat("ab", 32) +
+		"\n    tls: {certManager: true}\n    auth: {allowedGroups: [platform-team]}\n"
+	d := render(t, cfg)
+	p, err := r.Plan(ctx, d, DiffServer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Apply(ctx, d, p); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.calls, " "); got != "install:kaio-cert-manager wiring:1 install:kaio-server" {
+		t.Fatalf("calls = %s", got)
+	}
+}

@@ -1,0 +1,13 @@
+{{- if not .Values.config }}
+{{- fail "config (the kaio.yaml the server reads) is required" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kaio-server-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kaio-server.labels" . | nindent 4 }}
+data:
+  kaio.yaml: |
+    {{- .Values.config | nindent 4 }}

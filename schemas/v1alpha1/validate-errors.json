@@ -28,6 +28,8 @@
           "E_PATH_EXTERNAL",
           "E_METRICS_SOURCE",
           "E_SERVER_AUTH",
+          "E_SERVER_IMAGE",
+          "E_SERVER_TLS",
           "E_DEPENDENCY_MISSING",
           "E_INTERNAL",
           "E_LICENSE_DENIED",

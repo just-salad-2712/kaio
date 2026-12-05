@@ -15,9 +15,12 @@ spec:
   addons:
     cert-manager:
       enabled: true
+      defaultIssuer: selfsigned
+      issuers: [{name: selfsigned, selfSigned: {}}]
   server:
     enabled: true
     replicas: 2
+    image: registry.example.com/kaio@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     scanInterval: 10m
     tls:
       certManager: true
