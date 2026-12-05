@@ -1,0 +1,82 @@
+addons:
+- name: cert-manager
+  namespace: cert-manager
+  releases:
+  - chart:
+      digest: sha256:9ec67938b2981d8b333af61b3fcf53e26b4f6f5deb7ccda3de4ea116bb373a17
+      name: cert-manager
+      repo: https://charts.jetstack.io
+      version: v1.21.3
+    hash: sha256:7319c444a158863e551b6169b7f88d6285cadaeb748ec8017a945f815610cc7e
+    name: kaio-cert-manager
+    namespace: cert-manager
+    values:
+      crds:
+        enabled: true
+        keep: true
+  version: v1.21.3
+- name: keda
+  namespace: keda
+  releases:
+  - chart:
+      digest: sha256:76b45621e48e18c9872cdc0c46295e4cbac1236fd379d06bca38ef91d8fb883e
+      name: keda
+      repo: https://kedacore.github.io/charts
+      version: 2.21.1
+    hash: sha256:e922b08a984b3b3530d054eabd8df3059de4d7fa6ca8e2902f98d66c8c504d27
+    name: kaio-keda
+    namespace: keda
+    values: {}
+  version: 2.21.1
+- name: kyverno
+  namespace: kyverno
+  releases:
+  - chart:
+      digest: sha256:55961392dc0821eb367323f0e9585c061dd4407ef7ada921bd56ea1642c2a301
+      name: kyverno
+      repo: https://kyverno.github.io/kyverno
+      version: 3.10.0
+    hash: sha256:a2d15c75df5f81da314fb56e50de017c166ed2d34b7548e1a553f6b5316ff447
+    name: kaio-kyverno
+    namespace: kyverno
+    values: {}
+  - chart:
+      digest: sha256:d7cdc02db6b98670cfdebd87347b86128ba7d2cae4e4f1dcfb356784c2072237
+      name: kyverno-policies
+      repo: https://kyverno.github.io/kyverno
+      version: 3.10.0
+    hash: sha256:384cc3211fa9b77ca99f4629920995b93f40a94b9a678b57e3771f1dd4760fe7
+    name: kaio-kyverno-policies
+    namespace: kyverno
+    values:
+      podSecurityStandard: baseline
+      validationFailureAction: Audit
+  version: 3.10.0
+- name: monitoring
+  namespace: monitoring
+  releases:
+  - chart:
+      digest: sha256:c45ed0888fa9bd0128ad28074ee377e644af832bd4e0f819e35fe656a6b412d0
+      name: kube-prometheus-stack
+      repo: https://prometheus-community.github.io/helm-charts
+      version: 94.4.2
+    hash: sha256:37267680bfff8057db151b3a95f83ad9d867c6d0bc1de77cf20f7d16499623cf
+    name: kaio-monitoring
+    namespace: monitoring
+    values:
+      grafana:
+        enabled: true
+      prometheus:
+        prometheusSpec:
+          retention: 15d
+          storageSpec:
+            volumeClaimTemplate:
+              spec:
+                resources:
+                  requests:
+                    storage: 50Gi
+                storageClassName: standard
+  version: 94.4.2
+platform: demo-cluster
+wiring: null
+wiringHash: sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b

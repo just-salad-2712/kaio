@@ -1,0 +1,140 @@
+// Package engine computes and applies the desired addon platform
+// (spec 200 §4.3): render → diff (plan) → apply → wire → verify.
+package engine
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"slices"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	"github.com/just-salad-2712/kaio/api/v1alpha1"
+	"github.com/just-salad-2712/kaio/internal/addons/registry"
+	"github.com/just-salad-2712/kaio/internal/config"
+	"github.com/just-salad-2712/kaio/pkg/addon"
+)
+
+// Labels set on every object KAIO creates (spec 200 §4.4).
+const (
+	LabelManagedBy = "app.kubernetes.io/managed-by"
+	LabelPlatform  = "kaio.io/platform"
+	LabelAddon     = "kaio.io/addon"
+	ManagedBy      = "kaio"
+	// FieldManager is the server-side apply field manager.
+	FieldManager = "kaio"
+)
+
+// Desired is the rendered platform: releases in apply order and wiring.
+type Desired struct {
+	Platform string         `json:"platform"`
+	Addons   []DesiredAddon `json:"addons"`
+	// Wiring objects in apply order (addon order, then kind/namespace/name).
+	Wiring []*unstructured.Unstructured `json:"wiring"`
+	// WiringHash covers every wiring object.
+	WiringHash string `json:"wiringHash"`
+}
+
+// DesiredAddon is one enabled addon.
+type DesiredAddon struct {
+	Name      string           `json:"name"`
+	Version   string           `json:"version"`
+	Namespace string           `json:"namespace"`
+	Releases  []DesiredRelease `json:"releases"`
+}
+
+// DesiredRelease is a Helm release with the hash of its inputs (chart
+// digest and values). Equal hashes mean no change (spec 200 §4.4).
+type DesiredRelease struct {
+	addon.HelmRelease
+	Hash string `json:"hash"`
+}
+
+// Render computes the desired platform from a validated configuration.
+// It is pure: no cluster or network access (spec 200 AC4).
+func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform, eff *config.Effective) (*Desired, error) {
+	var enabled []string
+	on := map[string]bool{}
+	namespaces := map[string]string{}
+	for name, a := range eff.Spec.Addons {
+		namespaces[name] = a.Namespace
+		if a.Enabled {
+			enabled = append(enabled, name)
+			on[name] = true
+		}
+	}
+	order, err := reg.Order(cfg, enabled)
+	if err != nil {
+		return nil, fmt.Errorf("render: %w", err)
+	}
+	d := &Desired{Platform: eff.Metadata.Name}
+	wiringIn := addon.WiringInput{Config: cfg, Enabled: on, Namespaces: namespaces}
+	for _, name := range order {
+		a, _ := reg.Get(name)
+		ea := eff.Spec.Addons[name]
+		in := addon.RenderInput{Platform: d.Platform, Namespace: ea.Namespace, Values: ea.Values}
+		for _, c := range ea.Charts {
+			in.Charts = append(in.Charts, addon.ChartRef{Name: c.Name, Repo: c.Repo, Version: c.Version, Digest: c.Digest})
+		}
+		rels, err := a.Render(ctx, in)
+		if err != nil {
+			return nil, fmt.Errorf("render %s: %w", name, err)
+		}
+		da := DesiredAddon{Name: name, Version: ea.Version, Namespace: ea.Namespace}
+		for _, r := range rels {
+			h, err := hashJSON(struct {
+				Chart  addon.ChartRef
+				NS     string
+				Values map[string]any
+			}{r.Chart, r.Namespace, r.Values})
+			if err != nil {
+				return nil, fmt.Errorf("render %s: %w", name, err)
+			}
+			da.Releases = append(da.Releases, DesiredRelease{HelmRelease: r, Hash: h})
+		}
+		d.Addons = append(d.Addons, da)
+
+		objs, err := a.Wiring(ctx, wiringIn)
+		if err != nil {
+			return nil, fmt.Errorf("wiring %s: %w", name, err)
+		}
+		slices.SortStableFunc(objs, compareObjects)
+		for _, o := range objs {
+			labels := o.GetLabels()
+			if labels == nil {
+				labels = map[string]string{}
+			}
+			labels[LabelManagedBy] = ManagedBy
+			labels[LabelPlatform] = d.Platform
+			labels[LabelAddon] = name
+			o.SetLabels(labels)
+			d.Wiring = append(d.Wiring, o)
+		}
+	}
+	if d.WiringHash, err = hashJSON(d.Wiring); err != nil {
+		return nil, fmt.Errorf("render: %w", err)
+	}
+	return d, nil
+}
+
+func compareObjects(a, b *unstructured.Unstructured) int {
+	return cmp.Or(
+		cmp.Compare(a.GetKind(), b.GetKind()),
+		cmp.Compare(a.GetNamespace(), b.GetNamespace()),
+		cmp.Compare(a.GetName(), b.GetName()),
+	)
+}
+
+// hashJSON hashes the canonical JSON of v (encoding/json sorts map keys).
+func hashJSON(v any) (string, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", fmt.Errorf("hash: %w", err)
+	}
+	s := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(s[:]), nil
+}

@@ -1,0 +1,130 @@
+addons:
+- name: cert-manager
+  namespace: cert-manager
+  releases:
+  - chart:
+      digest: sha256:9ec67938b2981d8b333af61b3fcf53e26b4f6f5deb7ccda3de4ea116bb373a17
+      name: cert-manager
+      repo: https://charts.jetstack.io
+      version: v1.21.3
+    hash: sha256:7319c444a158863e551b6169b7f88d6285cadaeb748ec8017a945f815610cc7e
+    name: kaio-cert-manager
+    namespace: cert-manager
+    values:
+      crds:
+        enabled: true
+        keep: true
+  version: v1.21.3
+platform: demo-cluster
+wiring:
+- apiVersion: cert-manager.io/v1
+  kind: ClusterIssuer
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: cert-manager
+      kaio.io/platform: demo-cluster
+    name: internal-ca
+  spec:
+    ca:
+      secretName: internal-ca-keypair
+- apiVersion: cert-manager.io/v1
+  kind: ClusterIssuer
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: cert-manager
+      kaio.io/platform: demo-cluster
+    name: letsencrypt
+  spec:
+    acme:
+      email: platform@example.com
+      privateKeySecretRef:
+        name: letsencrypt-account
+      server: https://acme-v02.api.letsencrypt.org/directory
+      solvers:
+      - http01:
+          ingress:
+            ingressClassName: nginx
+      - dns01:
+          route53:
+            region: ap-southeast-1
+        selector:
+          dnsZones:
+          - example.com
+- apiVersion: cert-manager.io/v1
+  kind: ClusterIssuer
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: cert-manager
+      kaio.io/platform: demo-cluster
+    name: selfsigned-dev
+  spec:
+    selfSigned: {}
+- apiVersion: cert-manager.io/v1
+  kind: ClusterIssuer
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: cert-manager
+      kaio.io/platform: demo-cluster
+    name: vault
+  spec:
+    vault:
+      auth:
+        kubernetes:
+          mountPath: /v1/auth/kubernetes
+          role: cert-manager
+          serviceAccountRef:
+            name: kaio-vault-vault
+      caBundleSecretRef:
+        key: ca.crt
+        name: vault-ca
+      path: pki_int/sign/kaio
+      server: https://vault.example.com
+- apiVersion: rbac.authorization.k8s.io/v1
+  kind: Role
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: cert-manager
+      kaio.io/platform: demo-cluster
+    name: kaio-vault-vault
+    namespace: cert-manager
+  rules:
+  - apiGroups:
+    - ""
+    resourceNames:
+    - kaio-vault-vault
+    resources:
+    - serviceaccounts/token
+    verbs:
+    - create
+- apiVersion: rbac.authorization.k8s.io/v1
+  kind: RoleBinding
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: cert-manager
+      kaio.io/platform: demo-cluster
+    name: kaio-vault-vault
+    namespace: cert-manager
+  roleRef:
+    apiGroup: rbac.authorization.k8s.io
+    kind: Role
+    name: kaio-vault-vault
+  subjects:
+  - kind: ServiceAccount
+    name: kaio-cert-manager
+    namespace: cert-manager
+- apiVersion: v1
+  kind: ServiceAccount
+  metadata:
+    labels:
+      app.kubernetes.io/managed-by: kaio
+      kaio.io/addon: cert-manager
+      kaio.io/platform: demo-cluster
+    name: kaio-vault-vault
+    namespace: cert-manager
+wiringHash: sha256:2c6303d4d8756815a97ba4776d090d4c0606fa87a30d011dcfb51a61421af0ba

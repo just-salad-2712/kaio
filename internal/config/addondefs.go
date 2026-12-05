@@ -41,6 +41,11 @@ var builtinAddons = []addonDef{
 			}
 			return &a.CertManager.AddonCommon
 		},
+		// CRDs are rendered by the chart (crds.enabled) and kept on uninstall
+		// (helm.sh/resource-policy: keep; spec 001 AC6).
+		profile: func(v1alpha1.Profile) map[string]any {
+			return map[string]any{"crds": map[string]any{"enabled": true, "keep": true}}
+		},
 	},
 	{
 		name: "keda", defaultNamespace: "keda",

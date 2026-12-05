@@ -102,6 +102,15 @@ type Addon interface {
 Plans have a content hash; `kaio apply --plan <file>` applies exactly that
 plan and refuses if the cluster drifted since it was produced.
 
+Change detection: each release carries the hash of its inputs (chart digest,
+namespace, merged values) and the wiring a hash of all wiring objects; the
+installation record stores these hashes (never the values). Equal hashes mean
+`unchanged`, so an unchanged config yields an empty plan and no writes. A
+plan records the installation record it was computed against
+(`baseRecord`); apply refuses it with `E_PLAN_STALE` when the record has
+changed since. Releases of addons no longer enabled are uninstalled in
+reverse apply order; wiring objects no longer rendered are pruned.
+
 ### 4.4 Ownership, idempotency, locking
 - Helm release name `kaio-<addon>`; all objects labelled
   `app.kubernetes.io/managed-by: kaio`, `kaio.io/platform: <metadata.name>`.
@@ -232,7 +241,7 @@ query Prometheus with PromQL, read-only:
 - [x] AC1: Registering built-in addons with a cycle or an unknown dependency fails at startup with the cycle path (unit test).
 - [x] AC2: For any config, the computed apply order is identical across 100 runs and equals the documented MVP order.
 - [x] AC3: A `Hard` dependency that is disabled yields `E_DEPENDENCY_MISSING` in `validate`.
-- [ ] AC4: `Render` and `Wiring` of every built-in addon are pure: golden-file tests pass with no cluster and no network.
+- [x] AC4: `Render` and `Wiring` of every built-in addon are pure: golden-file tests pass with no cluster and no network.
 - [x] AC5: `ReadClient` returns an error for any `Secret` get/list/watch and exposes no write methods (compile-time + unit test).
 - [ ] AC6: On kind, applying the same config twice results in an empty second plan and zero write API calls (audit + API server audit log check).
 - [ ] AC7: With `monitoring` disabled then enabled, `ServiceMonitor`s for the other addons appear; disabling again removes them.

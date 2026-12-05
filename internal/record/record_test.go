@@ -20,15 +20,16 @@ func TestSaveLoad(t *testing.T) {
 		t.Fatalf("Load before apply = %v", err)
 	}
 	r := &Record{Platform: "demo-cluster", KAIOVersion: "v0.1.0", AppliedAt: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), PlanHash: "sha256:00",
-		Addons: []Addon{{Name: "cert-manager", Version: "v1.21.3", Namespace: "cert-manager", Release: "kaio-cert-manager",
-			Charts: []Chart{{Name: "cert-manager", Version: "v1.21.3", Digest: "sha256:11"}}}}}
+		Addons: []Addon{{Name: "cert-manager", Version: "v1.21.3", Namespace: "cert-manager",
+			Releases: []Release{{Name: "kaio-cert-manager", Namespace: "cert-manager", Hash: "sha256:22",
+				Chart: Chart{Name: "cert-manager", Version: "v1.21.3", Digest: "sha256:11"}}}}}}
 	for range 2 { // create, then update
 		if err := Save(ctx, s, r); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got, err := Load(ctx, s, "demo-cluster")
-	if err != nil || got.Addons[0].Charts[0].Digest != "sha256:11" || got.SchemaVersion != SchemaVersion {
+	if err != nil || got.Addons[0].Releases[0].Chart.Digest != "sha256:11" || got.SchemaVersion != SchemaVersion {
 		t.Fatalf("Load = %+v, %v", got, err)
 	}
 	if string(Key("demo-cluster")) != "installation/demo-cluster" {
