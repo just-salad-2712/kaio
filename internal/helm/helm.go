@@ -1,0 +1,432 @@
+// Package helm implements the engine's Cluster interface with the Helm v4
+// SDK (ADR-0012) and controller-runtime server-side apply. It runs with the
+// applier identity only; read paths never use it.
+package helm
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"sort"
+	"time"
+
+	"helm.sh/helm/v4/pkg/action"
+	chartv2 "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/chart/v2/loader"
+	"helm.sh/helm/v4/pkg/kube"
+	release "helm.sh/helm/v4/pkg/release/v1"
+	"helm.sh/helm/v4/pkg/storage/driver"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
+	"k8s.io/cli-runtime/pkg/genericclioptions"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/yaml"
+
+	"github.com/just-salad-2712/kaio/internal/engine"
+	"github.com/just-salad-2712/kaio/internal/errs"
+	"github.com/just-salad-2712/kaio/internal/record"
+	"github.com/just-salad-2712/kaio/pkg/addon"
+)
+
+// DefaultTimeout is the readiness timeout of one release (spec 200 §4.3).
+const DefaultTimeout = 5 * time.Minute
+
+// Executor implements engine.Cluster.
+type Executor struct {
+	// Config returns the Helm configuration for a release namespace.
+	Config func(namespace string) (*action.Configuration, error)
+	// Client is the applier client used for CRDs, wiring and pruning.
+	Client   client.Client
+	Platform string
+	Timeout  time.Duration
+}
+
+var _ engine.Cluster = (*Executor)(nil)
+
+// ConfigFromGetter returns a Config function backed by a kubeconfig getter.
+// Release state is stored by Helm in Secrets of the release namespace.
+func ConfigFromGetter(g genericclioptions.RESTClientGetter) func(string) (*action.Configuration, error) {
+	return func(ns string) (*action.Configuration, error) {
+		cfg := action.NewConfiguration(action.ConfigurationSetLogger(slog.NewTextHandler(io.Discard, nil)))
+		if err := cfg.Init(g, ns, "secret"); err != nil {
+			return nil, fmt.Errorf("helm init: %w", err)
+		}
+		return cfg, nil
+	}
+}
+
+func (e *Executor) timeout() time.Duration {
+	if e.Timeout > 0 {
+		return e.Timeout
+	}
+	return DefaultTimeout
+}
+
+func (e *Executor) labels() map[string]string {
+	return map[string]string{engine.LabelManagedBy: engine.ManagedBy, engine.LabelPlatform: e.Platform}
+}
+
+func (e *Executor) get(ns, name string) (*release.Release, error) {
+	cfg, err := e.Config(ns)
+	if err != nil {
+		return nil, err
+	}
+	r, err := action.NewGet(cfg).Run(name)
+	if err != nil {
+		return nil, fmt.Errorf("get release %s/%s: %w", ns, name, err)
+	}
+	rel, ok := r.(*release.Release)
+	if !ok {
+		return nil, fmt.Errorf("release %s/%s: unsupported release type %T", ns, name, r)
+	}
+	return rel, nil
+}
+
+// ReleaseState implements engine.Cluster.
+func (e *Executor) ReleaseState(_ context.Context, ns, name string) (engine.ReleaseState, error) {
+	rel, err := e.get(ns, name)
+	if errors.Is(err, driver.ErrReleaseNotFound) {
+		return engine.ReleaseState{}, nil
+	}
+	if err != nil {
+		return engine.ReleaseState{}, err
+	}
+	st := engine.ReleaseState{Exists: true, ManagedByKAIO: rel.Labels[engine.LabelManagedBy] == engine.ManagedBy}
+	if rel.Info != nil {
+		st.Status = rel.Info.Status.String()
+	}
+	if rel.Chart != nil && rel.Chart.Metadata != nil {
+		st.ChartVersion = rel.Chart.Metadata.Version
+	}
+	return st, nil
+}
+
+func load(chart []byte) (*chartv2.Chart, error) {
+	ch, err := loader.LoadArchive(bytes.NewReader(chart))
+	if err != nil {
+		return nil, fmt.Errorf("load chart: %w", err)
+	}
+	return ch, nil
+}
+
+// Install implements engine.Cluster: CRDs of crds/ first (server-side
+// apply), then the release with server-side apply, waiting for readiness.
+func (e *Executor) Install(ctx context.Context, r addon.HelmRelease, chart []byte, dryRun bool) ([]engine.ObjectChange, error) {
+	ch, err := load(chart)
+	if err != nil {
+		return nil, err
+	}
+	crds, err := e.applyCRDs(ctx, ch, dryRun)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := e.Config(r.Namespace)
+	if err != nil {
+		return nil, err
+	}
+	i := action.NewInstall(cfg)
+	i.ReleaseName, i.Namespace, i.CreateNamespace = r.Name, r.Namespace, true
+	i.ServerSideApply, i.SkipCRDs = true, true
+	i.WaitStrategy, i.WaitForJobs, i.Timeout = kube.StatusWatcherStrategy, true, e.timeout()
+	i.Labels, i.PostRenderer = e.labels(), labeler{labels: e.labels()}
+	if dryRun {
+		i.DryRunStrategy = action.DryRunServer
+	}
+	rel, err := i.RunWithContext(ctx, ch, r.Values)
+	if err != nil {
+		return nil, fmt.Errorf("install %s: %w", r.Name, err)
+	}
+	if !dryRun {
+		return nil, nil
+	}
+	nrel, ok := rel.(*release.Release)
+	if !ok {
+		return nil, fmt.Errorf("install %s: unsupported release type %T", r.Name, rel)
+	}
+	changes, err := e.diffManifests(r.Namespace, "", nrel.Manifest)
+	return append(crds, changes...), err
+}
+
+// Upgrade implements engine.Cluster.
+func (e *Executor) Upgrade(ctx context.Context, r addon.HelmRelease, chart []byte, dryRun bool) ([]engine.ObjectChange, error) {
+	ch, err := load(chart)
+	if err != nil {
+		return nil, err
+	}
+	crds, err := e.applyCRDs(ctx, ch, dryRun)
+	if err != nil {
+		return nil, err
+	}
+	var old string
+	if dryRun {
+		cur, err := e.get(r.Namespace, r.Name)
+		if err != nil {
+			return nil, err
+		}
+		old = cur.Manifest
+	}
+	cfg, err := e.Config(r.Namespace)
+	if err != nil {
+		return nil, err
+	}
+	u := action.NewUpgrade(cfg)
+	u.Namespace, u.ServerSideApply, u.SkipCRDs = r.Namespace, "true", true
+	u.WaitStrategy, u.WaitForJobs, u.Timeout = kube.StatusWatcherStrategy, true, e.timeout()
+	u.Labels, u.PostRenderer, u.MaxHistory = e.labels(), labeler{labels: e.labels()}, 10
+	if dryRun {
+		u.DryRunStrategy = action.DryRunServer
+	}
+	rel, err := u.RunWithContext(ctx, r.Name, ch, r.Values)
+	if err != nil {
+		return nil, fmt.Errorf("upgrade %s: %w", r.Name, err)
+	}
+	if !dryRun {
+		return nil, nil
+	}
+	nrel, ok := rel.(*release.Release)
+	if !ok {
+		return nil, fmt.Errorf("upgrade %s: unsupported release type %T", r.Name, rel)
+	}
+	changes, err := e.diffManifests(r.Namespace, old, nrel.Manifest)
+	return append(crds, changes...), err
+}
+
+// Rollback implements engine.Cluster: back to the previous revision.
+func (e *Executor) Rollback(_ context.Context, ns, name string) error {
+	cfg, err := e.Config(ns)
+	if err != nil {
+		return err
+	}
+	rb := action.NewRollback(cfg)
+	rb.WaitStrategy, rb.Timeout, rb.ServerSideApply, rb.CleanupOnFail = kube.StatusWatcherStrategy, e.timeout(), "auto", true
+	if err := rb.Run(name); err != nil {
+		return fmt.Errorf("rollback %s: %w", name, err)
+	}
+	return nil
+}
+
+// Uninstall implements engine.Cluster. CRDs are not deleted.
+func (e *Executor) Uninstall(_ context.Context, ns, name string) error {
+	cfg, err := e.Config(ns)
+	if err != nil {
+		return err
+	}
+	u := action.NewUninstall(cfg)
+	u.WaitStrategy, u.Timeout, u.IgnoreNotFound = kube.StatusWatcherStrategy, e.timeout(), true
+	if _, err := u.Run(name); err != nil {
+		return fmt.Errorf("uninstall %s: %w", name, err)
+	}
+	return nil
+}
+
+// applyCRDs server-side applies the CRDs of the chart's crds/ directory,
+// which Helm never upgrades (spec 200 §4.3, AC18). A CRD not managed by
+// KAIO is never taken over (E_FOREIGN_RELEASE).
+func (e *Executor) applyCRDs(ctx context.Context, ch *chartv2.Chart, dryRun bool) ([]engine.ObjectChange, error) {
+	var objs []*unstructured.Unstructured
+	for _, crd := range ch.CRDObjects() {
+		docs, err := decode(crd.File.Data)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", crd.Filename, err)
+		}
+		objs = append(objs, docs...)
+	}
+	var changes []engine.ObjectChange
+	for _, o := range objs {
+		live := &metav1.PartialObjectMetadata{}
+		live.SetGroupVersionKind(o.GroupVersionKind())
+		err := e.Client.Get(ctx, client.ObjectKey{Name: o.GetName()}, live)
+		switch {
+		case apierrors.IsNotFound(err):
+			if dryRun {
+				changes = append(changes, engine.ObjectChange{Action: "create", Kind: o.GetKind(), Name: o.GetName()})
+				continue
+			}
+		case err != nil:
+			return nil, fmt.Errorf("get CRD %s: %w", o.GetName(), err)
+		case live.GetLabels()[engine.LabelManagedBy] != engine.ManagedBy:
+			return nil, errs.New(errs.EForeignRelease, "KAIO does not take over existing CRDs in v0.1",
+				"CRD %s exists and is not managed by KAIO", o.GetName())
+		}
+		setLabels(o, e.labels())
+		opts := []client.ApplyOption{client.FieldOwner(engine.FieldManager), client.ForceOwnership}
+		if dryRun {
+			opts = append(opts, client.DryRunAll)
+		}
+		if err := e.Client.Apply(ctx, client.ApplyConfigurationFromUnstructured(o), opts...); err != nil {
+			return nil, fmt.Errorf("apply CRD %s: %w", o.GetName(), err)
+		}
+		if dryRun && o.GetGeneration() != live.GetGeneration() {
+			changes = append(changes, engine.ObjectChange{Action: "update", Kind: o.GetKind(), Name: o.GetName()})
+		}
+	}
+	return changes, nil
+}
+
+// ApplyObjects implements engine.Cluster.
+func (e *Executor) ApplyObjects(ctx context.Context, objs []*unstructured.Unstructured) error {
+	for _, o := range objs {
+		err := e.Client.Apply(ctx, client.ApplyConfigurationFromUnstructured(o.DeepCopy()), client.FieldOwner(engine.FieldManager), client.ForceOwnership)
+		if err != nil {
+			return fmt.Errorf("apply %s %s/%s: %w", o.GetKind(), o.GetNamespace(), o.GetName(), err)
+		}
+	}
+	return nil
+}
+
+// DeleteObjects implements engine.Cluster. Objects that are gone, whose kind
+// is no longer served, or that are not managed by KAIO are skipped.
+func (e *Executor) DeleteObjects(ctx context.Context, refs []record.ObjectRef) error {
+	for _, r := range refs {
+		m := &metav1.PartialObjectMetadata{}
+		m.SetGroupVersionKind(schema.FromAPIVersionAndKind(r.APIVersion, r.Kind))
+		err := e.Client.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: r.Name}, m)
+		if apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("get %s %s/%s: %w", r.Kind, r.Namespace, r.Name, err)
+		}
+		if m.GetLabels()[engine.LabelManagedBy] != engine.ManagedBy {
+			continue
+		}
+		uid := m.GetUID()
+		err = e.Client.Delete(ctx, m, client.Preconditions{UID: &uid})
+		if err != nil && !apierrors.IsNotFound(err) {
+			return fmt.Errorf("delete %s %s/%s: %w", r.Kind, r.Namespace, r.Name, err)
+		}
+	}
+	return nil
+}
+
+// diffManifests compares two release manifests object by object. Object
+// contents (including Secret data) are only hashed, never returned.
+func (e *Executor) diffManifests(ns, oldManifest, newManifest string) ([]engine.ObjectChange, error) {
+	before, err := e.index(ns, oldManifest)
+	if err != nil {
+		return nil, err
+	}
+	after, err := e.index(ns, newManifest)
+	if err != nil {
+		return nil, err
+	}
+	var out []engine.ObjectChange
+	for k, n := range after {
+		o, ok := before[k]
+		switch {
+		case !ok:
+			out = append(out, n.change("create"))
+		case o.hash != n.hash:
+			out = append(out, n.change("update"))
+		}
+	}
+	for k, o := range before {
+		if _, ok := after[k]; !ok {
+			out = append(out, o.change("delete"))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		if a.Namespace != b.Namespace {
+			return a.Namespace < b.Namespace
+		}
+		return a.Name < b.Name
+	})
+	return out, nil
+}
+
+type indexed struct {
+	kind, namespace, name string
+	hash                  [sha256.Size]byte
+}
+
+func (i indexed) change(action string) engine.ObjectChange {
+	return engine.ObjectChange{Action: action, Kind: i.kind, Namespace: i.namespace, Name: i.name}
+}
+
+func (e *Executor) index(ns, manifest string) (map[string]indexed, error) {
+	objs, err := decode([]byte(manifest))
+	if err != nil {
+		return nil, err
+	}
+	m := make(map[string]indexed, len(objs))
+	for _, o := range objs {
+		b, err := o.MarshalJSON()
+		if err != nil {
+			return nil, fmt.Errorf("encode %s/%s: %w", o.GetKind(), o.GetName(), err)
+		}
+		on := o.GetNamespace()
+		if on == "" {
+			if namespaced, err := e.Client.IsObjectNamespaced(o); err != nil || namespaced {
+				on = ns
+			}
+		}
+		gk := o.GroupVersionKind().GroupKind()
+		m[gk.String()+"/"+on+"/"+o.GetName()] = indexed{kind: o.GetKind(), namespace: on, name: o.GetName(), hash: sha256.Sum256(b)}
+	}
+	return m, nil
+}
+
+// decode splits a multi-document YAML stream into objects, skipping empty
+// documents.
+func decode(data []byte) ([]*unstructured.Unstructured, error) {
+	d := utilyaml.NewYAMLOrJSONDecoder(bytes.NewReader(data), 4096)
+	var out []*unstructured.Unstructured
+	for {
+		var m map[string]any
+		if err := d.Decode(&m); err != nil {
+			if errors.Is(err, io.EOF) {
+				return out, nil
+			}
+			return nil, fmt.Errorf("decode manifest: %w", err)
+		}
+		if len(m) == 0 {
+			continue
+		}
+		out = append(out, &unstructured.Unstructured{Object: m})
+	}
+}
+
+func setLabels(o *unstructured.Unstructured, labels map[string]string) {
+	l := o.GetLabels()
+	if l == nil {
+		l = map[string]string{}
+	}
+	for k, v := range labels {
+		l[k] = v
+	}
+	o.SetLabels(l)
+}
+
+// labeler is a Helm post-renderer that adds KAIO's ownership labels to
+// every rendered object (spec 200 §4.4).
+type labeler struct{ labels map[string]string }
+
+func (l labeler) Run(in *bytes.Buffer) (*bytes.Buffer, error) {
+	objs, err := decode(in.Bytes())
+	if err != nil {
+		return nil, err
+	}
+	out := &bytes.Buffer{}
+	for _, o := range objs {
+		setLabels(o, l.labels)
+		b, err := yaml.Marshal(o.Object)
+		if err != nil {
+			return nil, fmt.Errorf("encode %s/%s: %w", o.GetKind(), o.GetName(), err)
+		}
+		out.WriteString("---\n")
+		out.Write(b)
+	}
+	return out, nil
+}
