@@ -114,8 +114,12 @@ plan and refuses if the cluster drifted since it was produced.
   (`status`, `doctor`, client-side `plan`, MCP, Web UI) use this record and
   never Helm's Secret-backed release storage.
 - A `Lease` (`kaio-system/kaio-apply-lock`) prevents concurrent applies;
-  stale locks expire after the apply timeout. This is the first user of the
-  `Store` Kubernetes backend (ADR-0005).
+  stale locks expire after the apply timeout and are taken over with
+  optimistic concurrency; a late release by a stale holder is refused.
+- The installation record is the first user of the `Store` Kubernetes
+  backend (ADR-0005): store key `installation/<platform>` ↔ ConfigMap
+  `kaio-installation-<platform>`, labelled `kaio.io/store=true`, key in the
+  annotation `kaio.io/store-key`. The lock uses the Lease API directly.
 
 ### 4.5 Failure handling
 - Apply stops at the first addon that fails; earlier healthy addons stay.
@@ -233,7 +237,7 @@ query Prometheus with PromQL, read-only:
 - [ ] AC6: On kind, applying the same config twice results in an empty second plan and zero write API calls (audit + API server audit log check).
 - [ ] AC7: With `monitoring` disabled then enabled, `ServiceMonitor`s for the other addons appear; disabling again removes them.
 - [ ] AC8: A pre-existing, non-KAIO Helm release of an addon causes `E_FOREIGN_RELEASE` in `plan` and no changes.
-- [ ] AC9: Two concurrent `kaio apply` runs: exactly one proceeds; the other exits with `E_LOCKED`.
+- [x] AC9: Two concurrent `kaio apply` runs: exactly one proceeds; the other exits with `E_LOCKED`.
 - [x] AC10: A chart whose digest differs from the matrix fails with `E_ARTIFACT_DIGEST` before any API call.
 - [ ] AC11: Every image in rendered manifests is referenced by digest; with `imageMirror` set, every image starts with the mirror prefix.
 - [ ] AC12: A failing upgrade of one addon rolls back only that release; other addons remain unchanged and Ready.
