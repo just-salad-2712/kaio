@@ -68,8 +68,12 @@ type ClusterSpec struct {
 
 // RegistrySpec configures image and chart mirrors for air-gapped clusters.
 type RegistrySpec struct {
-	ImageMirror   string     `json:"imageMirror,omitempty"`
-	ChartMirror   string     `json:"chartMirror,omitempty"`
+	// ImageMirror replaces the registry host of every image; the repository
+	// path is kept (quay.io/jetstack/x → <imageMirror>/jetstack/x).
+	ImageMirror string `json:"imageMirror,omitempty" kaio:"format=imageMirror"`
+	// ChartMirror is the OCI repository every chart is pulled from as
+	// <chartMirror>/<chart>:<version>.
+	ChartMirror   string     `json:"chartMirror,omitempty" kaio:"format=ociRepo"`
 	PullSecretRef *ObjectRef `json:"pullSecretRef,omitempty"`
 }
 

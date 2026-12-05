@@ -20,3 +20,15 @@ kind: ServiceAccount
 metadata:
   name: {{ .Release.Name }}-extra
 {{- end }}
+{{- if .Values.image }}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-app
+spec:
+  containers:
+    - name: app
+      image: {{ .Values.image | quote }}
+      args: ["--sidecar-image={{ .Values.sidecar }}"]
+{{- end }}

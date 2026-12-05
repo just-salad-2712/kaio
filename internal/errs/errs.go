@@ -14,6 +14,9 @@ type Code string
 const (
 	// EArtifactDigest: a downloaded chart does not match the compat-matrix digest.
 	EArtifactDigest Code = "E_ARTIFACT_DIGEST"
+	// EImageUnpinned: a rendered manifest deploys an image the compat matrix
+	// does not pin by digest.
+	EImageUnpinned Code = "E_IMAGE_UNPINNED"
 	// ELocked: another apply holds the apply lock.
 	ELocked Code = "E_LOCKED"
 	// EPlanStale: the cluster changed after the plan was created.

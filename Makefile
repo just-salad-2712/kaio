@@ -65,8 +65,12 @@ schema: ## Regenerate schemas/v1alpha1/platform.json from api/v1alpha1
 	go run ./hack/schemagen > schemas/v1alpha1/platform.json
 
 .PHONY: verify-matrix
-verify-matrix: ## Download every compat-matrix chart and verify its digest (network)
+verify-matrix: ## Verify every compat-matrix chart and image digest (network)
 	go run ./hack/verify-matrix
+
+.PHONY: pin-images
+pin-images: ## Render every matrix entry and pin its images by digest (network)
+	go run ./hack/pin-images -w
 
 .PHONY: tidy-check
 tidy-check: ## Fail if go.mod/go.sum are not tidy

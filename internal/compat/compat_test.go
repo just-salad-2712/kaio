@@ -43,8 +43,9 @@ func TestParseRejectsBadMatrices(t *testing.T) {
 		"http repo":       "schemaVersion: 1\nkubernetes: {min: '1.35', max: '1.37'}\naddons:\n  a: {default: '1', versions: [{version: '1', charts: [" + strings.Replace(okChart, "https", "http", 1) + "]}]}\n",
 		"no charts":       "schemaVersion: 1\nkubernetes: {min: '1.35', max: '1.37'}\naddons:\n  a: {default: '1', versions: [{version: '1'}]}\n",
 	}
+	const okImage = `{ref: registry.example.com/a/b:v1, digest: "sha256:` + "1111111111111111111111111111111111111111111111111111111111111111" + `"}`
 	entry := func(fields string) string {
-		return "schemaVersion: 1\nkubernetes: {min: '1.35', max: '1.37'}\naddons:\n  a: {default: '1', versions: [{version: '1', " + fields + ", charts: [" + okChart + "]}]}\n"
+		return "schemaVersion: 1\nkubernetes: {min: '1.35', max: '1.37'}\naddons:\n  a: {default: '1', versions: [{version: '1', " + fields + ", charts: [" + okChart + "], images: [" + okImage + "]}]}\n"
 	}
 	const lic = "license: Apache-2.0, upstream: https://example.com/a"
 	if _, err := Parse([]byte(entry(lic))); err != nil {
@@ -67,6 +68,18 @@ func TestParseRejectsBadMatrices(t *testing.T) {
 	} {
 		tests[name] = entry(fields)
 	}
+	img := func(images string) string {
+		return "schemaVersion: 1\nkubernetes: {min: '1.35', max: '1.37'}\naddons:\n  a: {default: '1', versions: [{version: '1', " + lic + ", charts: [" + okChart + "]" + images + "}]}\n"
+	}
+	noImages := img("")
+	if _, err := ParseDraft([]byte(noImages)); err != nil {
+		t.Errorf("ParseDraft rejected an entry without images: %v", err)
+	}
+	tests["no images"] = noImages
+	tests["image without digest"] = img(", images: [{ref: registry.example.com/a/b:v1}]")
+	tests["image without tag"] = img(", images: [{ref: registry.example.com/a/b, digest: 'sha256:" + strings.Repeat("1", 64) + "'}]")
+	tests["image without registry"] = img(", images: [{ref: 'b:v1', digest: 'sha256:" + strings.Repeat("1", 64) + "'}]")
+	tests["duplicate image"] = img(", images: [" + okImage + ", " + okImage + "]")
 	for name, y := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

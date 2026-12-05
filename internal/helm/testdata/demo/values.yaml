@@ -1,3 +1,5 @@
 greeting: hello
 token: FAKE-TOKEN-DO-NOT-USE
 extra: false
+image: ""
+sidecar: ""

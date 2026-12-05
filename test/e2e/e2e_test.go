@@ -519,6 +519,25 @@ func TestAllAddons(t *testing.T) {
 		}
 	})
 
+	step("every addon pod runs an image pinned by digest (200-AC11)", func(t *testing.T) {
+		for _, ns := range []string{"cert-manager", "keda", "kyverno", "monitoring"} {
+			pods := &corev1.PodList{}
+			if err := e.c.List(context.Background(), pods, client.InNamespace(ns)); err != nil {
+				t.Fatal(err)
+			}
+			if len(pods.Items) == 0 {
+				t.Fatalf("no pods in %s", ns)
+			}
+			for _, p := range pods.Items {
+				for _, c := range append(p.Spec.InitContainers, p.Spec.Containers...) {
+					if !strings.Contains(c.Image, "@sha256:") {
+						t.Errorf("%s/%s container %s runs %s", ns, p.Name, c.Name, c.Image)
+					}
+				}
+			}
+		}
+	})
+
 	step("KEDA and Kyverno webhooks use their own CA, not the unreachable defaultIssuer (220-AC5)", func(t *testing.T) {
 		ctx := context.Background()
 		for _, ns := range []string{"keda", "kyverno"} {

@@ -35,6 +35,8 @@ type Options struct {
 	// commands that contact the cluster; it takes precedence over
 	// spec.cluster.kubernetesVersion for compatibility checks.
 	ClusterVersion string
+	// Matrix replaces the embedded compatibility matrix (maintainer tooling).
+	Matrix *compat.Matrix
 }
 
 // LoadFile reads and validates the config at path (layers 1–3, offline).
@@ -98,7 +100,10 @@ func Validate(data []byte, opts Options) *Result {
 		r.Diagnostics = append(r.Diagnostics, semantic(doc)...)
 		r.Diagnostics = append(r.Diagnostics, scanSecrets(doc.root, "", doc.refPaths)...)
 		r.Diagnostics = append(r.Diagnostics, checkPaths(doc, opts)...)
-		m := compat.Default()
+		m := opts.Matrix
+		if m == nil {
+			m = compat.Default()
+		}
 		r.Diagnostics = append(r.Diagnostics, compatChecks(doc, builtinAddons, m, opts.ClusterVersion)...)
 		r.Diagnostics = append(r.Diagnostics, conflicts(doc, builtinAddons)...)
 		r.Diagnostics = append(r.Diagnostics, licenseChecks(doc, builtinAddons, m)...)

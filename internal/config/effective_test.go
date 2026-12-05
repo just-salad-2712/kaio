@@ -102,6 +102,7 @@ addons:
         license: Apache-2.0
         upstream: https://example.com/keda
         charts: [{name: keda, repo: https://charts.example.com, version: "2", digest: "sha256:` + strings.Repeat("0", 64) + `"}]
+        images: [{ref: registry.example.com/keda/keda:2, digest: "sha256:` + strings.Repeat("1", 64) + `"}]
 `))
 	if err != nil {
 		t.Fatal(err)

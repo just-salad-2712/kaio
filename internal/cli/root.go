@@ -55,7 +55,7 @@ declarative kaio.yaml, with read-only diagnostics and an AI-safe MCP server.`,
 	})
 
 	root.AddCommand(newVersionCommand(), newInitCommand(), newValidateCommand(), newRBACCommand(),
-		newPlanCommand(), newApplyCommand(), newStatusCommand(), newUninstallCommand())
+		newPlanCommand(), newApplyCommand(), newStatusCommand(), newUninstallCommand(), newMirrorCommand())
 	return root
 }
 
