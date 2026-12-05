@@ -31,6 +31,7 @@ import (
 	"github.com/just-salad-2712/kaio/internal/compat"
 	"github.com/just-salad-2712/kaio/internal/config"
 	"github.com/just-salad-2712/kaio/internal/engine"
+	"github.com/just-salad-2712/kaio/internal/errs"
 	"github.com/just-salad-2712/kaio/internal/helm"
 	"github.com/just-salad-2712/kaio/internal/kube"
 	"github.com/just-salad-2712/kaio/internal/lock"
@@ -45,6 +46,9 @@ type clusterFlags struct {
 	file, kubeconfig, context string
 	allowExternal             bool
 	timeout                   time.Duration
+	// writes marks commands that change the cluster (apply, uninstall):
+	// refused in gitops mode before any API call (spec 210 §4.1).
+	writes bool
 }
 
 func (f *clusterFlags) add(cmd *cobra.Command, withTimeout bool) {
@@ -168,6 +172,10 @@ func open(ctx context.Context, f *clusterFlags, diag io.Writer) (*session, error
 	r := config.LoadFile(f.file, opts)
 	if !r.OK() {
 		return nil, reportInvalid(diag, r, f.file)
+	}
+	if d := r.Platform.Spec.Delivery; f.writes && d != nil && d.Mode == v1alpha1.DeliveryGitOps {
+		return nil, errs.New(errs.EGitOpsMode, "run kaio render and commit its output; Argo CD applies it",
+			"delivery.mode is gitops: KAIO does not write to the cluster")
 	}
 	conn, err := connect(ctx, f, r.Platform)
 	if err != nil {

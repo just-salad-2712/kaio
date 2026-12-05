@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,7 +29,7 @@ type repo struct {
 	requests atomic.Int32
 }
 
-func newRepo(t *testing.T, index string, chart []byte) *repo {
+func newRepo(t *testing.T, chart []byte) *repo {
 	t.Helper()
 	r := &repo{}
 	r.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -64,7 +65,7 @@ func chart(r *repo, name, digest string) compat.Chart {
 
 func TestFetchVerifiesAndCaches(t *testing.T) {
 	t.Parallel()
-	r := newRepo(t, index, chartBytes)
+	r := newRepo(t, chartBytes)
 	f := &Fetcher{Client: r.srv.Client(), CacheDir: t.TempDir()}
 	c := chart(r, "demo", digestOf(chartBytes))
 	for i := range 2 {
@@ -90,7 +91,7 @@ func TestFetchVerifiesAndCaches(t *testing.T) {
 // never cached.
 func TestFetchDigestMismatch(t *testing.T) {
 	t.Parallel()
-	r := newRepo(t, index, []byte("FAKE-TAMPERED-CHART"))
+	r := newRepo(t, []byte("FAKE-TAMPERED-CHART"))
 	f := &Fetcher{Client: r.srv.Client(), CacheDir: t.TempDir()}
 	b, err := f.Fetch(context.Background(), chart(r, "demo", digestOf(chartBytes)))
 	if errs.CodeOf(err) != errs.EArtifactDigest || b != nil {
@@ -103,7 +104,7 @@ func TestFetchDigestMismatch(t *testing.T) {
 
 func TestFetchErrors(t *testing.T) {
 	t.Parallel()
-	r := newRepo(t, index, chartBytes)
+	r := newRepo(t, chartBytes)
 	ok := digestOf(chartBytes)
 	tests := []struct {
 		name string
@@ -129,5 +130,30 @@ func TestFetchErrors(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// Spec 210 §4.2: render is offline by default (cache and embedded charts
+// only); --verify-artifacts downloads and verifies again.
+func TestFetchOfflineAndRefresh(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t, chartBytes)
+	c := chart(r, "demo", digestOf(chartBytes))
+	cache := t.TempDir()
+	off := &Fetcher{Client: r.srv.Client(), CacheDir: cache, Offline: true}
+	if _, err := off.Fetch(context.Background(), c); !errors.Is(err, ErrNotCached) || r.requests.Load() != 0 {
+		t.Fatalf("offline, empty cache: %v (%d requests)", err, r.requests.Load())
+	}
+	refresh := &Fetcher{Client: r.srv.Client(), CacheDir: cache, Refresh: true}
+	for range 2 {
+		if _, err := refresh.Fetch(context.Background(), c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := r.requests.Load(); n != 4 { // index + chart, twice: the cache is skipped
+		t.Fatalf("refresh requests = %d, want 4", n)
+	}
+	if b, err := off.Fetch(context.Background(), c); err != nil || string(b) != string(chartBytes) {
+		t.Fatalf("offline, cached: %q %v", b, err)
 	}
 }

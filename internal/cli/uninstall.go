@@ -33,6 +33,7 @@ deletes only CRDs labelled kaio.io/platform for this platform.`,
 				return usageError{err: fmt.Errorf("uninstall removes every addon of the platform; re-run with --yes to confirm")}
 			}
 			ctx := cmd.Context()
+			f.writes = true
 			s, err := open(ctx, &f, cmd.ErrOrStderr())
 			if err != nil {
 				return err

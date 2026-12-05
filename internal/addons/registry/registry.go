@@ -200,6 +200,31 @@ func (r *Registry) Order(cfg *v1alpha1.Platform, enabled []string) ([]string, er
 	return order, nil
 }
 
+// Layers returns the DAG layer of each enabled addon: 0 without enabled
+// dependencies, else one more than its deepest enabled dependency. GitOps
+// sync-waves are layer × 10 (spec 210 §4.3).
+func (r *Registry) Layers(cfg *v1alpha1.Platform, enabled []string) (map[string]int, error) {
+	order, err := r.Order(cfg, enabled)
+	if err != nil {
+		return nil, err
+	}
+	on, deps, err := r.resolve(cfg, enabled)
+	if err != nil {
+		return nil, err
+	}
+	layers := map[string]int{}
+	for _, n := range order { // dependencies come first
+		l := 0
+		for _, d := range deps[n] {
+			if on[d.Name] {
+				l = max(l, layers[d.Name]+1)
+			}
+		}
+		layers[n] = l
+	}
+	return layers, nil
+}
+
 // resolve returns the enabled set and the configuration's dependencies of
 // each enabled addon, checking them against the registered superset.
 func (r *Registry) resolve(cfg *v1alpha1.Platform, enabled []string) (map[string]bool, map[string][]addon.Dependency, error) {

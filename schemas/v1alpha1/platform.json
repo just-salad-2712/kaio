@@ -407,6 +407,10 @@
       "additionalProperties": false,
       "description": "GrafanaSpec toggles the Grafana component of kube-prometheus-stack. Grafana is AGPL-3.0; organizations that deny AGPL disable it (ADR-0014).",
       "properties": {
+        "adminSecretRef": {
+          "$ref": "#/$defs/ObjectRef",
+          "description": "AdminSecretRef names an existing Secret (keys admin-user, admin-password) in the monitoring namespace. Without it the chart generates a password, which `kaio render` refuses to write to Git (spec 210 §4.5)."
+        },
         "enabled": {
           "description": "Enabled deploys Grafana (default true).",
           "type": "boolean"

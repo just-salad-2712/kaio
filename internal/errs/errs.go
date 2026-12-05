@@ -27,6 +27,13 @@ const (
 	EApplyFailed Code = "E_APPLY_FAILED"
 	// EKAIODowngrade: the installation record was written by a newer KAIO minor.
 	EKAIODowngrade Code = "E_KAIO_DOWNGRADE"
+	// EGitOpsMode: a writing command ran with delivery.mode gitops (spec 210).
+	EGitOpsMode Code = "E_GITOPS_MODE"
+	// ESecretInOutput: rendered output matches a secret rule (spec 210 §4.5).
+	ESecretInOutput Code = "E_SECRET_IN_OUTPUT"
+	// ERenderSecret: a chart would render a Secret with generated data
+	// (spec 210 §4.5).
+	ERenderSecret Code = "E_RENDER_SECRET"
 )
 
 // Error is an engine error with a stable code and a hint. Messages never

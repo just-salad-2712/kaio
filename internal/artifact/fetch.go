@@ -42,7 +42,17 @@ type Fetcher struct {
 	RegistryConfig string
 	// MaxChartSize and MaxIndexSize default to the package constants.
 	MaxChartSize, MaxIndexSize int64
+	// Offline serves charts only from the cache and the binary (embedded
+	// charts); a chart that needs a download is an error (kaio render).
+	Offline bool
+	// Refresh skips the cache and downloads every chart again, still
+	// verifying it (kaio render --verify-artifacts).
+	Refresh bool
 }
+
+// ErrNotCached is returned by an Offline fetcher for a chart it would have
+// to download.
+var ErrNotCached = errors.New("chart is not in the local cache")
 
 // Fetch returns the bytes of chart c after verifying them against c.Digest.
 // A mismatch is an E_ARTIFACT_DIGEST error and the bytes are discarded.
@@ -51,8 +61,13 @@ func (f *Fetcher) Fetch(ctx context.Context, c compat.Chart) ([]byte, error) {
 	if _, err := hex.DecodeString(want); !ok || err != nil || len(want) != sha256.Size*2 || strings.ToLower(want) != want {
 		return nil, fmt.Errorf("chart %s %s: matrix digest is not sha256", c.Name, c.Version)
 	}
-	if b, ok := f.cached(want); ok {
-		return b, nil
+	if !f.Refresh {
+		if b, ok := f.cached(want); ok {
+			return b, nil
+		}
+	}
+	if f.Offline && !strings.HasPrefix(c.Repo, EmbeddedScheme) {
+		return nil, fmt.Errorf("chart %s %s: %w (offline; download with --verify-artifacts)", c.Name, c.Version, ErrNotCached)
 	}
 	var b []byte
 	switch {

@@ -147,7 +147,7 @@ cert-manager renews every `Certificate` automatically; KAIO makes renewal safe a
 - [ ] AC6: Deleting the Secret referenced by a `ca` issuer produces `issuer-secret-missing` from the issuer condition; KAIO issues no request of any verb on `secrets` (API audit log check).
 - [ ] AC7: A failing HTTP-01 challenge (unroutable ingress) produces `acme-challenge-failing` with the challenge reason as untrusted evidence.
 - [x] AC8: Removing an issuer from `kaio.yaml` removes its `ClusterIssuer` on the next apply/render; issuers not labelled `managed-by: kaio` are never touched.
-- [ ] AC9: In gitops mode, issuers appear in the last sync-wave of `kaio render` output.
+- [x] AC9: In gitops mode, issuers appear in the last sync-wave of `kaio render` output.
 
 ## 7. Alternatives considered
 - **Leave issuers to `values`/manual YAML:** keeps today's failure modes.

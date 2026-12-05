@@ -14,6 +14,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -848,5 +850,91 @@ func TestStorageForeignEBS(t *testing.T) {
 	e.mustKaio("uninstall", "-f", cfg, "--yes")
 	if !e.exists(&storagev1.CSIDriver{}, "", "ebs.csi.aws.com") {
 		t.Fatal("uninstall removed the foreign CSIDriver")
+	}
+}
+
+const gitopsConfig = `apiVersion: kaio.io/v1alpha1
+kind: Platform
+metadata:
+  name: demo-cluster
+spec:
+  delivery:
+    mode: gitops
+    argocd: {repoURL: https://git.example.com/platform/cluster-config.git, path: platform/demo-cluster}
+  addons:
+    cert-manager:
+      enabled: true
+      issuers: [{name: selfsigned, selfSigned: {}}]
+    storage:
+      enabled: true
+      provider: local-path
+      classes: [{name: kaio-gitops-local}]
+`
+
+// TestGitOpsManifests renders --format manifests and server-side applies
+// it wave by wave, as a GitOps controller would (210-AC5, AC8). Last in
+// the file: it leaves nothing behind but needs no KAIO record either.
+func TestGitOpsManifests(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	cfg := e.writeConfig("gitops.yaml", gitopsConfig)
+	out := filepath.Join(e.dir, "out")
+
+	if code, _, errOut := e.kaio("apply", "-f", cfg); code == 0 || !strings.Contains(errOut, "E_GITOPS_MODE") {
+		t.Fatalf("apply in gitops mode: exit %d %s", code, errOut)
+	}
+	e.mustKaio("render", "-f", cfg, "--format", "manifests", "-o", out, "--verify-artifacts")
+	waves, err := filepath.Glob(filepath.Join(out, "*", "manifests.yaml"))
+	if err != nil || len(waves) == 0 {
+		t.Fatalf("no waves rendered: %v", err)
+	}
+	slices.Sort(waves)
+	var applied []*unstructured.Unstructured
+	t.Cleanup(func() {
+		for i := len(applied) - 1; i >= 0; i-- {
+			_ = e.c.Delete(ctx, applied[i])
+		}
+	})
+	for _, w := range waves {
+		b, err := os.ReadFile(w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		objs, err := helm.Decode(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`image: *"?([^"\s]+)`).FindAllStringSubmatch(string(b), -1) {
+			if !strings.Contains(m[1], "@sha256:") {
+				t.Fatalf("%s deploys %s without a digest (210-AC8)", w, m[1])
+			}
+		}
+		for _, o := range objs {
+			e.eventually("apply "+o.GetKind()+" "+o.GetName(), func(ctx context.Context) (bool, error) {
+				err := e.c.Apply(ctx, client.ApplyConfigurationFromUnstructured(o.DeepCopy()), client.FieldOwner("kaio-e2e-gitops"), client.ForceOwnership)
+				return err == nil, err
+			})
+			applied = append(applied, o)
+		}
+		for _, o := range objs {
+			if o.GetKind() != "Deployment" {
+				continue
+			}
+			e.eventually("Deployment "+o.GetNamespace()+"/"+o.GetName(), func(ctx context.Context) (bool, error) {
+				d := &appsv1.Deployment{}
+				if err := e.c.Get(ctx, client.ObjectKeyFromObject(o), d); err != nil {
+					return false, err
+				}
+				return d.Status.AvailableReplicas > 0 && d.Status.AvailableReplicas == d.Status.Replicas, fmt.Errorf("available %d/%d", d.Status.AvailableReplicas, d.Status.Replicas)
+			})
+		}
+	}
+	e.eventually("ClusterIssuer selfsigned", e.ready("ClusterIssuer", "", "selfsigned"))
+	if !e.exists(&storagev1.StorageClass{}, "", "kaio-gitops-local") {
+		t.Fatal("StorageClass from the early wave missing")
+	}
+	// Nothing in gitops mode wrote a KAIO installation record.
+	if e.exists(&corev1.ConfigMap{}, systemNS, recordName) {
+		t.Fatal("gitops render left an installation record")
 	}
 }

@@ -1,0 +1,4 @@
+apiVersion: v2
+name: demo
+version: 1.0.0
+description: Test chart for kaio render (not deployed anywhere).

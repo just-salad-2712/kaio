@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -230,5 +231,35 @@ func TestPlanIncompatibleCluster(t *testing.T) {
 	}
 	if code, _, _ = run("apply", "-f", cfg); code != ExitError || len(fc.calls) != 0 {
 		t.Fatalf("apply on 1.30: %d %v", code, fc.calls)
+	}
+}
+
+// 210-AC5: apply (and uninstall) in gitops mode exit with E_GITOPS_MODE
+// before connecting: no API calls at all.
+// Not parallel: it replaces the package-level connect function.
+func TestGitOpsModeRefusesWrites(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "kaio.yaml")
+	gitops := strings.Replace(lifecycleConfig, "spec:\n", "spec:\n  delivery:\n    mode: gitops\n    argocd: {repoURL: https://git.example.com/platform/cluster-config.git, path: platform/demo-cluster}\n", 1)
+	if err := os.WriteFile(cfg, []byte(gitops), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prev := connect
+	connected := 0
+	connect = func(context.Context, *clusterFlags, *v1alpha1.Platform) (*clusterConn, error) {
+		connected++
+		return nil, errors.New("no cluster in this test")
+	}
+	t.Cleanup(func() { connect = prev })
+	for _, args := range [][]string{{"apply", "-f", cfg}, {"uninstall", "--yes", "-f", cfg}} {
+		if code, _, errOut := run(args...); code != ExitError || !strings.Contains(errOut, "E_GITOPS_MODE") {
+			t.Errorf("%v: exit %d: %s", args, code, errOut)
+		}
+	}
+	if connected != 0 {
+		t.Fatalf("connected %d times", connected)
+	}
+	// Read-only commands still connect.
+	if run("plan", "-f", cfg); connected != 1 {
+		t.Fatalf("plan connected %d times", connected)
 	}
 }

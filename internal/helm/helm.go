@@ -19,6 +19,7 @@ import (
 	chartv2 "helm.sh/helm/v4/pkg/chart/v2"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"helm.sh/helm/v4/pkg/kube"
+	ri "helm.sh/helm/v4/pkg/release"
 	release "helm.sh/helm/v4/pkg/release/v1"
 	"helm.sh/helm/v4/pkg/storage/driver"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -147,7 +148,15 @@ func (e *Executor) Install(ctx context.Context, r addon.HelmRelease, chart []byt
 	if dryRun {
 		i.DryRunStrategy = action.DryRunServer
 	}
-	rel, err := i.RunWithContext(ctx, ch, r.Values)
+	var rel ri.Releaser
+	err = retryWebhook(ctx, WebhookWait, func(ctx context.Context) error {
+		var err error
+		rel, err = i.RunWithContext(ctx, ch, r.Values)
+		// A failed attempt leaves a failed release behind: the next attempt
+		// replaces it.
+		i.Replace = true
+		return err //nolint:wrapcheck // wrapped below
+	})
 	if dryRun && missingKinds(err) {
 		// The chart uses kinds whose CRDs another addon (or this chart's
 		// crds/) installs during apply: render client-side instead.
@@ -360,11 +369,17 @@ func (e *Executor) ApplyObjects(ctx context.Context, objs []*unstructured.Unstru
 // retryTransient retries fn while it fails with errors that clear up on
 // their own: webhooks not yet serving, CRDs not yet established.
 func retryTransient(ctx context.Context, limit time.Duration, fn func(context.Context) error) error {
+	return retryWhile(ctx, limit, transient, fn)
+}
+
+// retryWhile retries fn with backoff (1s doubling to 10s) while its error
+// satisfies retry and the time limit allows another attempt.
+func retryWhile(ctx context.Context, limit time.Duration, retry func(error) bool, fn func(context.Context) error) error {
 	deadline := time.Now().Add(limit)
 	delay := time.Second
 	for {
 		err := fn(ctx)
-		if err == nil || !transient(err) || time.Now().Add(delay).After(deadline) {
+		if err == nil || !retry(err) || time.Now().Add(delay).After(deadline) {
 			return err
 		}
 		select {
@@ -374,6 +389,20 @@ func retryTransient(ctx context.Context, limit time.Duration, fn func(context.Co
 		}
 		delay = min(2*delay, 10*time.Second)
 	}
+}
+
+// retryWebhook retries an install while an admission webhook of an earlier
+// release is not serving yet (e.g. kyverno right before kyverno-policies:
+// its pods are Ready before the Service routes to them). Only webhook
+// connection failures are retried, never readiness timeouts.
+func retryWebhook(ctx context.Context, limit time.Duration, fn func(context.Context) error) error {
+	return retryWhile(ctx, limit, webhookDown, fn)
+}
+
+func webhookDown(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "failed calling webhook") &&
+		(strings.Contains(msg, "connection refused") || strings.Contains(msg, "no endpoints available") || strings.Contains(msg, "i/o timeout"))
 }
 
 func transient(err error) bool {

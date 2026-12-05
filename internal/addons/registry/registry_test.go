@@ -2,6 +2,7 @@ package registry
 
 import (
 	"errors"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -213,5 +214,26 @@ func TestConfigDependenciesMustBeDeclared(t *testing.T) {
 	}
 	if _, err := r.Order(&v1alpha1.Platform{}, []string{"a", "b"}); err == nil {
 		t.Fatal("Order() accepted an undeclared dependency")
+	}
+}
+
+// 210-AC3 (layers): sync-waves follow the DAG.
+func TestBuiltinLayers(t *testing.T) {
+	t.Parallel()
+	r, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Layers(&v1alpha1.Platform{}, mvpOrder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int{"cert-manager": 0, "storage": 0, "keda": 1, "kyverno": 1, "monitoring": 1}
+	if !maps.Equal(got, want) {
+		t.Fatalf("Layers = %v", got)
+	}
+	// Without cert-manager, keda has no enabled dependency.
+	if got, _ := r.Layers(&v1alpha1.Platform{}, []string{"keda"}); got["keda"] != 0 {
+		t.Fatalf("keda alone: %v", got)
 	}
 }
