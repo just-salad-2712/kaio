@@ -73,6 +73,9 @@ vuln: ## Scan for known vulnerabilities (govulncheck)
 schema: ## Regenerate schemas/v1alpha1/platform.json from api/v1alpha1
 	go run ./hack/schemagen > schemas/v1alpha1/platform.json
 
+.PHONY: generate
+generate: schema chart-rbac ## Regenerate every checked-in generated file
+
 .PHONY: chart-rbac
 chart-rbac: ## Regenerate charts/kaio-server/templates/rbac.yaml from internal/rbac
 	go run ./hack/chart-rbac > charts/kaio-server/templates/rbac.yaml

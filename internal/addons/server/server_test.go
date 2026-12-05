@@ -277,3 +277,46 @@ func TestConfig(t *testing.T) {
 		t.Errorf("values %s, want %s", toYAML(got), toYAML(want))
 	}
 }
+
+// ADR-0019: in oidc mode the Secrets are mounted as files (the server has
+// no Secret RBAC) and the issuer is reachable on 443.
+func TestChartOIDC(t *testing.T) {
+	t.Parallel()
+	body := strings.Replace(base, "TLS", "{certManager: true}", 1)
+	body = strings.Replace(body, "    auth: {allowedGroups: [platform-team]}\n",
+		"    auth:\n      mode: oidc\n      allowedGroups: [platform-team]\n      oidc: {issuerURL: \"https://idp.example.com\", clientID: kaio, clientSecretRef: {name: kaio-oidc}, sessionKeyRef: {name: kaio-session}}\n", 1)
+	r := load(t, body)
+	rel, err := server.Render(r.Platform, r.Effective)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chart, err := (&artifact.Fetcher{}).Fetch(context.Background(), compat.Chart{Name: rel.Chart.Name, Repo: rel.Chart.Repo, Version: rel.Chart.Version, Digest: rel.Chart.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := helm.RenderOffline(context.Background(), rel, chart, "1.36")
+	if err != nil {
+		t.Fatal(err)
+	}
+	objs := objects(t, m)
+	d := toYAML(find(objs, "Deployment", server.Release).Object)
+	for _, want := range []string{
+		"--session-key-file=/var/run/kaio/session/key", "--oidc-client-secret-file=/var/run/kaio/oidc/client-secret",
+		"secretName: kaio-session", "secretName: kaio-oidc", "path: client-secret",
+	} {
+		if !strings.Contains(d, want) {
+			t.Errorf("deployment lacks %q:\n%s", want, d)
+		}
+	}
+	if np := toYAML(find(objs, "NetworkPolicy", server.Release).Object); !strings.Contains(np, "cidr: 0.0.0.0/0") || !strings.Contains(np, "port: 443") {
+		t.Errorf("network policy:\n%s", np)
+	}
+	if strings.Contains(toYAML(find(objs, "ClusterRole", rbac.ServerName).Object), "secrets") {
+		t.Error("secrets in the server ClusterRole")
+	}
+	// kubernetes mode mounts nothing and opens no IdP egress.
+	plain := toYAML(find(render(t, "{certManager: true}", ""), "Deployment", server.Release).Object)
+	if strings.Contains(plain, "session-key") {
+		t.Errorf("session key in kubernetes mode:\n%s", plain)
+	}
+}

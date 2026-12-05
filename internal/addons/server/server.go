@@ -85,6 +85,16 @@ func Render(cfg *v1alpha1.Platform, eff *config.Effective) (addon.HelmRelease, e
 	if d := eff.Spec.Delivery; d.Mode == v1alpha1.DeliveryGitOps && d.ArgoCD != nil {
 		values["argoCDNamespace"] = d.ArgoCD.Namespace
 	}
+	if a := s.Auth; a != nil && a.Mode == v1alpha1.AuthOIDC && a.OIDC != nil {
+		oidc := map[string]any{}
+		if r := a.OIDC.SessionKeyRef; r != nil {
+			oidc["sessionKeySecret"] = r.Name
+		}
+		if r := a.OIDC.ClientSecretRef; r != nil {
+			oidc["clientSecretSecret"] = r.Name
+		}
+		values["oidc"] = oidc
+	}
 	if mon, ok := eff.Spec.Addons["monitoring"]; ok && mon.Enabled {
 		values["networkPolicy"] = map[string]any{"metricsFrom": []any{mon.Namespace}}
 	}

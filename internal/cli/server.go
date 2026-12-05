@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -44,6 +45,9 @@ type serverFlags struct {
 	pod           string
 	dirs          []string
 	scanInterval  time.Duration
+	// oidc mode: files mounted from the referenced Secrets (ADR-0019).
+	clientSecretFile string
+	sessionKeyFile   string
 }
 
 func newServerCommand() *cobra.Command {
@@ -56,8 +60,11 @@ func newServerCommand() *cobra.Command {
 metrics and probes on a separate port. The Helm chart installed with
 spec.server.enabled runs it; it can also run locally against a kubeconfig.
 
-Callers authenticate with a bearer token, checked with a TokenReview, and
-must be in spec.server.auth.allowedGroups. Replicas elect a leader that
+Callers authenticate with a bearer token and must be in
+spec.server.auth.allowedGroups. In kubernetes mode the token is checked
+with a TokenReview; in oidc mode it must be a JWT from the issuer for the
+client ID, and browsers sign in at /login (session key from
+--session-key-file). Replicas elect a leader that
 runs doctor every scanInterval and stores the reports in kaio-system.
 Nothing else is written to the cluster.
 
@@ -82,6 +89,8 @@ Plain HTTP is only allowed on a loopback address; elsewhere pass
 	fl.StringVar(&f.pod, "pod-name", envOr("POD_NAME", hostname()), "this replica's name (leader identity, audit ring)")
 	fl.StringArrayVar(&f.dirs, "knowledge-dir", nil, "directory of local Markdown runbooks to index (repeatable)")
 	fl.DurationVar(&f.scanInterval, "scan-interval", 0, "override spec.server.scanInterval")
+	fl.StringVar(&f.clientSecretFile, "oidc-client-secret-file", "", "oidc mode: file with the client secret (omit for a public client)")
+	fl.StringVar(&f.sessionKeyFile, "session-key-file", "", "oidc mode: file with the session cookie key (at least 32 bytes)")
 	return cmd
 }
 
@@ -106,8 +115,8 @@ func serverSettings(f *serverFlags, r *config.Result) (*v1alpha1.ServerSpec, tim
 	if srv == nil || srv.Enabled == nil || !*srv.Enabled {
 		return nil, 0, usageError{err: errors.New("spec.server.enabled is not true in the configuration")}
 	}
-	if srv.Auth.Mode != v1alpha1.AuthKubernetes {
-		return nil, 0, usageError{err: fmt.Errorf("spec.server.auth.mode %s is not supported yet; use kubernetes", srv.Auth.Mode)}
+	if srv.Auth.Mode == v1alpha1.AuthOIDC && f.sessionKeyFile == "" {
+		return nil, 0, usageError{err: errors.New("oidc mode needs --session-key-file")}
 	}
 	if (f.tlsCert == "") != (f.tlsKey == "") {
 		return nil, 0, usageError{err: errors.New("--tls-cert and --tls-key go together")}
@@ -169,8 +178,18 @@ func runServer(ctx context.Context, f *serverFlags, out, errOut io.Writer) error
 	backend := &serverBackend{live: live, store: st, now: now, log: log}
 	ring := &server.Ring{Replica: server.ReplicaName(f.pod), Store: st}
 	var listening atomic.Bool
+	opts := server.Options{Auth: &server.TokenReviewer{Reviews: cs.AuthenticationV1().TokenReviews()}}
+	var loops []func(context.Context)
+	if srv.Auth.Mode == v1alpha1.AuthOIDC {
+		o, err := newOIDC(f, srv)
+		if err != nil {
+			return err
+		}
+		opts.Auth, opts.OIDC = nil, o
+		loops = append(loops, func(ctx context.Context) { discoverOIDC(ctx, o, log) })
+	}
 	h, err := server.New(server.Options{
-		Backend: backend, Knowledge: kb, Auth: &server.TokenReviewer{Reviews: cs.AuthenticationV1().TokenReviews()},
+		Backend: backend, Knowledge: kb, Auth: opts.Auth, OIDC: opts.OIDC,
 		AllowedGroups: srv.Auth.AllowedGroups, Audit: jsonAuditSink{log: log}, Ring: ring, LatestScan: backend.latestMeta,
 		Ready: func() error {
 			if !listening.Load() {
@@ -189,12 +208,61 @@ func runServer(ctx context.Context, f *serverFlags, out, errOut io.Writer) error
 			return live.Doctor(ctx, doctor.Options{Security: true})
 		},
 	}
-	return serve(ctx, f, h, &listening, log, []func(context.Context){
+	return serve(ctx, f, h, &listening, log, append(loops,
 		func(ctx context.Context) {
 			scan.Lead(ctx, cs, f.namespace, f.pod, scan.DefaultElection, log, scanner.Loop)
 		},
 		func(ctx context.Context) { persistRing(ctx, ring, log) },
-	})
+	))
+}
+
+// newOIDC reads the mounted Secret files (ADR-0019: the server never
+// reads Secrets through the API).
+func newOIDC(f *serverFlags, srv *v1alpha1.ServerSpec) (*server.OIDC, error) {
+	oc := srv.Auth.OIDC
+	key, err := os.ReadFile(f.sessionKeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("session key: %w", err)
+	}
+	if len(key) < server.MinSessionKeyBytes {
+		return nil, fmt.Errorf("session key in %s: %d bytes, want at least %d", f.sessionKeyFile, len(key), server.MinSessionKeyBytes)
+	}
+	var secret string
+	if f.clientSecretFile != "" {
+		b, err := os.ReadFile(f.clientSecretFile)
+		if err != nil {
+			return nil, fmt.Errorf("oidc client secret: %w", err)
+		}
+		secret = strings.TrimSpace(string(b))
+	}
+	redirect := oc.RedirectURL
+	if redirect == "" && srv.Ingress != nil && srv.Ingress.Host != "" {
+		redirect = "https://" + srv.Ingress.Host + "/oauth2/callback"
+	}
+	return &server.OIDC{
+		IssuerURL: oc.IssuerURL, ClientID: oc.ClientID, ClientSecret: secret, RedirectURL: redirect,
+		GroupsClaim: oc.GroupsClaim, Scopes: oc.Scopes, SessionKey: key,
+	}, nil
+}
+
+// discoverOIDC retries discovery with backoff until it succeeds; until
+// then /readyz fails, so a wrong issuer stops a rollout.
+func discoverOIDC(ctx context.Context, o *server.OIDC, log *slog.Logger) {
+	wait := time.Second
+	for {
+		err := o.Discover(ctx)
+		if err == nil {
+			log.Info("oidc issuer discovered", "issuer", o.IssuerURL)
+			return
+		}
+		log.Error("oidc discovery failed", "error", err, "retry", wait.String())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = min(2*wait, time.Minute)
+	}
 }
 
 // serve runs the public and internal listeners and the background loops

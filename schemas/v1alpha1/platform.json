@@ -679,20 +679,50 @@
     },
     "OIDCSpec": {
       "additionalProperties": false,
-      "description": "OIDCSpec configures OIDC login. The client secret is only referenced.",
+      "description": "OIDCSpec configures OIDC login (ADR-0019). Secrets are only referenced; the chart mounts them into the pods.",
       "properties": {
         "clientID": {
           "minLength": 1,
           "type": "string"
         },
         "clientSecretRef": {
-          "$ref": "#/$defs/ObjectRef"
+          "$ref": "#/$defs/ObjectRef",
+          "description": "ClientSecretRef names a Secret with entry client-secret; omit it for a public client (PKCE only)."
+        },
+        "groupsClaim": {
+          "description": "GroupsClaim is the ID token claim with the user's groups (default groups).",
+          "type": "string"
         },
         "issuerURL": {
           "maxLength": 2048,
           "minLength": 1,
           "pattern": "^https://[^\\s/@]+(/\\S*)?$",
           "type": "string"
+        },
+        "redirectURL": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "description": "an https:// URL without credentials",
+              "maxLength": 2048,
+              "pattern": "^https://[^\\s/@]+(/\\S*)?$"
+            }
+          ],
+          "description": "RedirectURL defaults to https://<ingress.host>/oauth2/callback.",
+          "type": "string"
+        },
+        "scopes": {
+          "description": "Scopes are requested besides openid (default email, profile).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sessionKeyRef": {
+          "$ref": "#/$defs/ObjectRef",
+          "description": "SessionKeyRef names a Secret with entry key (at least 32 bytes) that seals session cookies; required in oidc mode."
         }
       },
       "required": [
