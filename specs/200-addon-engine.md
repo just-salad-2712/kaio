@@ -134,6 +134,10 @@ the ADR-0014 §2 allowlist fail matrix loading (and therefore CI).
 - All rendered images are rewritten to `image@sha256:...` (and to the mirror if set).
 - `kaio mirror list` is generated from this matrix.
 - CI test: every entry has chart + image digests; no tag-only references.
+- Charts are fetched over HTTPS from the repository index (`HTTPS_PROXY`
+  honoured), verified, then cached content-addressed (`sha256-<hex>.tgz`);
+  a cached file is re-verified on every use. A `compat matrix` workflow
+  re-downloads every pinned chart on matrix changes and weekly.
 
 ### 4.7 Wiring contract
 Wiring objects are owned by the *consumer* side and declared in `Wiring()`:
@@ -230,7 +234,7 @@ query Prometheus with PromQL, read-only:
 - [ ] AC7: With `monitoring` disabled then enabled, `ServiceMonitor`s for the other addons appear; disabling again removes them.
 - [ ] AC8: A pre-existing, non-KAIO Helm release of an addon causes `E_FOREIGN_RELEASE` in `plan` and no changes.
 - [ ] AC9: Two concurrent `kaio apply` runs: exactly one proceeds; the other exits with `E_LOCKED`.
-- [ ] AC10: A chart whose digest differs from the matrix fails with `E_ARTIFACT_DIGEST` before any API call.
+- [x] AC10: A chart whose digest differs from the matrix fails with `E_ARTIFACT_DIGEST` before any API call.
 - [ ] AC11: Every image in rendered manifests is referenced by digest; with `imageMirror` set, every image starts with the mirror prefix.
 - [ ] AC12: A failing upgrade of one addon rolls back only that release; other addons remain unchanged and Ready.
 - [ ] AC13: `kaio apply --plan p.json` refuses when the cluster changed after the plan was created (`E_PLAN_STALE`).

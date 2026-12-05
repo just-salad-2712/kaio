@@ -60,6 +60,10 @@ vuln: ## Scan for known vulnerabilities (govulncheck)
 schema: ## Regenerate schemas/v1alpha1/platform.json from api/v1alpha1
 	go run ./hack/schemagen > schemas/v1alpha1/platform.json
 
+.PHONY: verify-matrix
+verify-matrix: ## Download every compat-matrix chart and verify its digest (network)
+	go run ./hack/verify-matrix
+
 .PHONY: tidy-check
 tidy-check: ## Fail if go.mod/go.sum are not tidy
 	go mod tidy -diff

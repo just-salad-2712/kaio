@@ -1,0 +1,52 @@
+// Package errs defines coded engine errors (spec 200). Codes are part of
+// KAIO's stable output contract, like the validation codes of spec 100.
+package errs
+
+import (
+	"errors"
+	"fmt"
+)
+
+// Code identifies a class of engine error.
+type Code string
+
+// Engine error codes.
+const (
+	// EArtifactDigest: a downloaded chart does not match the compat-matrix digest.
+	EArtifactDigest Code = "E_ARTIFACT_DIGEST"
+	// ELocked: another apply holds the apply lock.
+	ELocked Code = "E_LOCKED"
+)
+
+// Error is an engine error with a stable code and a hint. Messages never
+// contain Secret data.
+type Error struct {
+	Code    Code
+	Message string
+	Hint    string
+	Err     error
+}
+
+func (e *Error) Error() string {
+	s := string(e.Code) + ": " + e.Message
+	if e.Err != nil {
+		s += ": " + e.Err.Error()
+	}
+	return s
+}
+
+func (e *Error) Unwrap() error { return e.Err }
+
+// New returns a coded error.
+func New(code Code, hint, format string, args ...any) *Error {
+	return &Error{Code: code, Message: fmt.Sprintf(format, args...), Hint: hint}
+}
+
+// CodeOf returns the code of the first coded error in err's chain, or "".
+func CodeOf(err error) Code {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return ""
+}
