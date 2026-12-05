@@ -575,7 +575,7 @@ func TestAllAddons(t *testing.T) {
 		}
 	})
 
-	step("doctor runs every rule with the reader identity (001-AC10 partial)", func(t *testing.T) {
+	step("doctor runs every rule with the reader identity (001-AC10 partial, 220-AC11)", func(t *testing.T) {
 		kubeconfig := e.readerKubeconfig(t, rbac.MetricsService{Namespace: "monitoring", Name: "prometheus-operated", Port: 9090})
 		code, out, stderr := e.kaio("doctor", "-f", on, "--security", "-o", "json", "--kubeconfig", kubeconfig)
 		var rep struct {
@@ -592,15 +592,31 @@ func TestAllAddons(t *testing.T) {
 		if len(rep.Errors) > 0 || len(rep.Rules) < 20 {
 			t.Fatalf("rules %d, errors %v", len(rep.Rules), rep.Errors)
 		}
+		// test/e2e/kind.yaml issues 5-day control-plane certificates.
+		shortCerts := os.Getenv("KAIO_E2E_SHORT_CERTS") == "1"
+		certFinding := false
 		for _, f := range rep.Findings {
 			t.Logf("finding %s %s %v", f.Severity, f.ID, f.Evidence)
 			switch f.ID {
+			case "platform.control-plane-cert-expiring":
+				certFinding = f.Severity == "high"
+				if !shortCerts {
+					t.Errorf("unexpected %s %s", f.Severity, f.ID)
+				}
 			case "platform.image-not-pinned", "cert-manager.webhook-unavailable", "keda.metrics-apiserver-unavailable", "platform.version-incompatible",
 				// The reader reaches Prometheus through the service proxy (spec 200 §4.9).
 				"platform.metrics-unavailable":
 				t.Errorf("healthy platform reports %s", f.ID)
 			}
 		}
+		if shortCerts && !certFinding {
+			t.Error("5-day API server certificate: no high platform.control-plane-cert-expiring finding")
+		}
+	})
+
+	step("eval scenarios E1–E5, E8–E11 (001-AC7, 230-AC6)", func(t *testing.T) {
+		kubeconfig := e.readerKubeconfig(t, rbac.MetricsService{Namespace: "monitoring", Name: "prometheus-operated", Port: 9090})
+		e.evalScenarios(t, on, kubeconfig)
 	})
 
 	step("KEDA and Kyverno webhooks use their own CA, not the unreachable defaultIssuer (220-AC5)", func(t *testing.T) {

@@ -104,7 +104,10 @@ templates) as values, so a Helm source in Argo CD would deploy tags.*
   `Application` health between waves when the Application health check is
   enabled in `argocd-cm`. `kaio render` prints the required snippet, and
   `kaio doctor` emits `gitops.argocd-app-health-disabled` when it can see it
-  is missing.
+  is missing. "Can see" means `kaio rbac --role reader -f` (gitops mode) adds
+  the Role `kaio-reader-argocd`: `get` on the one ConfigMap `argocd-cm` in
+  `delivery.argocd.namespace`; without it (Forbidden) or without Argo CD
+  there (NotFound) the rule is silent.
 - Images are digest-pinned exactly as in `apply`; chart digests are verified
   at render time (offline cache or `--verify-artifacts`).
 
@@ -155,7 +158,7 @@ templates) as values, so a Helm source in Argo CD would deploy tags.*
 - [x] AC7: `--verify-artifacts` fails with `E_ARTIFACT_DIGEST` when a chart digest differs from the matrix.
 - [x] AC8: `--format manifests` output contains only digest-referenced images and applies cleanly with `kubectl apply --server-side` on kind.
 - [ ] AC9: The kaio-server chart installs via `helm install oci://…` and via an Argo CD Application; `cosign verify` succeeds on the published chart.
-- [ ] AC10: `kaio doctor` reports `gitops.argocd-app-health-disabled` when the Argo CD Application health check is not configured.
+- [x] AC10: `kaio doctor` reports `gitops.argocd-app-health-disabled` when the Argo CD Application health check is not configured.
 
 ## 7. Alternatives considered
 - **KAIO as an Argo CD config-management plugin:** runs KAIO inside Argo's repo-server with network access at sync time; harder to audit than committed output.

@@ -12,6 +12,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/just-salad-2712/kaio/internal/doctor"
 	"github.com/just-salad-2712/kaio/internal/engine"
 )
@@ -69,14 +71,33 @@ func TestDoctor(t *testing.T) {
 		t.Fatalf("sarif: %d %v", code, err)
 	}
 	checkSARIF(t, log)
+	validateSARIF(t, out)
 	for _, args := range [][]string{
 		{"doctor", "-f", cfg, "-o", "xml"},
 		{"doctor", "-f", cfg, "--fail-on", "severe"},
+		{"doctor", "-f", cfg, "--assume-time", "tomorrow"},
 		{"doctor", "-f", cfg, "--addon", "nginx"},
 	} {
 		if code, _, _ := run(args...); code != ExitUsage {
 			t.Errorf("%v: exit %d, want %d", args, code, ExitUsage)
 		}
+	}
+}
+
+// validateSARIF validates a SARIF log against the OASIS SARIF 2.1.0 JSON
+// schema (spec 001 AC8), vendored from docs.oasis-open.org (errata01).
+func validateSARIF(t *testing.T, out string) {
+	t.Helper()
+	s, err := jsonschema.NewCompiler().Compile(filepath.Join("testdata", "sarif-schema-2.1.0.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := jsonschema.UnmarshalJSON(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Validate(v); err != nil {
+		t.Errorf("SARIF does not validate: %v", err)
 	}
 }
 

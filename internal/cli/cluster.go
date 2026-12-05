@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -79,6 +81,10 @@ type clusterConn struct {
 	// CanApply reports whether the identity may take the apply lock, which
 	// only the applier identity can.
 	CanApply bool
+	// APIServerCertNotAfter is the expiry of the API server's serving
+	// certificate, seen in the TLS handshakes the client already makes
+	// (spec 220 §4.5); zero when unknown.
+	APIServerCertNotAfter time.Time
 	// ServiceProxy reaches a Service through the API server service proxy
 	// (spec 200 §4.9); nil when unavailable.
 	ServiceProxy func(svc rbac.MetricsService) prom.Getter
@@ -115,6 +121,8 @@ func realConnect(ctx context.Context, f *clusterFlags, p *v1alpha1.Platform) (*c
 	}
 	rc.UserAgent = "kaio/" + buildinfo.Get().Version
 	rc.QPS, rc.Burst = 50, 100
+	serving := &servingCert{}
+	rc.Wrap(serving.wrap)
 	s, err := scheme()
 	if err != nil {
 		return nil, err
@@ -131,7 +139,7 @@ func realConnect(ctx context.Context, f *clusterFlags, p *v1alpha1.Platform) (*c
 	if err != nil {
 		return nil, fmt.Errorf("connect: server version: %w", err)
 	}
-	conn := &clusterConn{Client: c, Version: sv.Major + "." + strings.TrimRight(sv.Minor, "+"), Actor: "unknown"}
+	conn := &clusterConn{Client: c, Version: sv.Major + "." + strings.TrimRight(sv.Minor, "+"), Actor: "unknown", APIServerCertNotAfter: serving.notAfter()}
 	if r, err := cs.AuthenticationV1().SelfSubjectReviews().Create(ctx, &authenticationv1.SelfSubjectReview{}, metav1.CreateOptions{}); err == nil {
 		conn.Actor = r.Status.UserInfo.Username
 	}
@@ -291,4 +299,39 @@ func serviceProxy(cs kubernetes.Interface) func(svc rbac.MetricsService) prom.Ge
 			return b, nil
 		}
 	}
+}
+
+// servingCert records the earliest expiry of the API server certificates
+// presented in TLS handshakes: no extra connection, no extra permission.
+type servingCert struct {
+	mu    sync.Mutex
+	after time.Time
+}
+
+func (s *servingCert) wrap(rt http.RoundTripper) http.RoundTripper {
+	return certRecorder{rt: rt, s: s}
+}
+
+func (s *servingCert) notAfter() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.after
+}
+
+type certRecorder struct {
+	rt http.RoundTripper
+	s  *servingCert
+}
+
+func (r certRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := r.rt.RoundTrip(req)
+	if resp != nil && resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+		na := resp.TLS.PeerCertificates[0].NotAfter
+		r.s.mu.Lock()
+		if r.s.after.IsZero() || na.Before(r.s.after) {
+			r.s.after = na
+		}
+		r.s.mu.Unlock()
+	}
+	return resp, err //nolint:wrapcheck // a transport passes errors through
 }

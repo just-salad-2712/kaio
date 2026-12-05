@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -35,6 +36,12 @@ func platformRules() []Rule {
 			Summary:     "A workload KAIO installed (labelled kaio.io/platform) has an image without a digest.",
 			Remediation: "Run kaio apply: KAIO pins every image by digest; an unpinned image means the workload was changed outside KAIO.",
 			Run:         imageNotPinned,
+		},
+		{
+			ID: "platform.control-plane-cert-expiring", Severity: Medium,
+			Summary:     "The API server's serving certificate expires in less than 30 days (high: less than 7 days) on a self-hosted control plane.",
+			Remediation: "Renew the control-plane certificates on every control-plane node (kubeadm: `kubeadm certs renew all`, then restart the static pods): kaio://knowledge/runbooks/kubeadm-certs-renew. KAIO cannot renew them: it needs node access.",
+			Run:         controlPlaneCertExpiring,
 		},
 		{
 			ID: "platform.ingress-nginx-retired", Severity: High,
@@ -207,4 +214,46 @@ func usesImage(spec corev1.PodSpec, prefix string) bool {
 		}
 	}
 	return false
+}
+
+// managedControlPlaneLabels are node labels of managed Kubernetes
+// services, whose providers rotate control-plane certificates.
+var managedControlPlaneLabels = []string{
+	"eks.amazonaws.com/nodegroup", "eks.amazonaws.com/compute-type",
+	"kubernetes.azure.com/cluster", "cloud.google.com/gke-nodepool",
+}
+
+const (
+	controlPlaneWarn = 30 * 24 * time.Hour
+	controlPlaneHigh = 7 * 24 * time.Hour
+)
+
+func controlPlaneCertExpiring(ctx context.Context, e *Env) ([]Finding, error) {
+	if e.APIServerCertNotAfter.IsZero() {
+		return nil, nil
+	}
+	left := e.APIServerCertNotAfter.Sub(e.Now)
+	if left >= controlPlaneWarn {
+		return nil, nil
+	}
+	nodes, err := ListAs[corev1.Node](ctx, e, "v1", "Node")
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range nodes {
+		for _, l := range managedControlPlaneLabels {
+			if _, ok := n.Labels[l]; ok {
+				return nil, nil // the provider rotates these certificates
+			}
+		}
+	}
+	sev := Medium
+	if left < controlPlaneHigh {
+		sev = High
+	}
+	return []Finding{{
+		Severity: sev,
+		Message:  fmt.Sprintf("the API server's serving certificate expires in %s", days(left)),
+		Evidence: []Evidence{trusted("TLS handshake", "certificate notAfter %s", e.APIServerCertNotAfter.UTC().Format(time.RFC3339))},
+	}}, nil
 }

@@ -1,0 +1,9 @@
+# kind cluster for e2e. The control-plane certificates are valid for 5 days
+# so doctor's platform.control-plane-cert-expiring fires high (spec 220 AC11);
+# the workflow sets KAIO_E2E_SHORT_CERTS=1 to assert it.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+kubeadmConfigPatches:
+  - |
+    kind: ClusterConfiguration
+    certificateValidityPeriod: 120h0m0s

@@ -35,6 +35,9 @@ type Env struct {
 	Namespaces map[string]string
 	// KubeVersion is the cluster's Kubernetes minor ("1.36"), if known.
 	KubeVersion string
+	// APIServerCertNotAfter is when the API server's serving certificate
+	// expires; zero when unknown.
+	APIServerCertNotAfter time.Time
 	// Metrics answers PromQL queries; nil when no source is reachable,
 	// with MetricsReason saying why.
 	Metrics       Querier

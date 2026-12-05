@@ -13,8 +13,12 @@ import (
 
 // Names and defaults.
 const (
-	ReaderName             = "kaio-reader"
-	ReaderMetricsName      = "kaio-reader-metrics"
+	ReaderName        = "kaio-reader"
+	ReaderMetricsName = "kaio-reader-metrics"
+	ReaderArgoCDName  = "kaio-reader-argocd"
+	// ArgoCDConfigMap is the one Argo CD ConfigMap the reader may get
+	// (doctor gitops.argocd-app-health-disabled, spec 210 AC10).
+	ArgoCDConfigMap        = "argocd-cm"
 	DefaultSystemNamespace = "kaio-system"
 )
 
@@ -37,6 +41,9 @@ type ReaderOptions struct {
 	// Metrics is the Prometheus Service for CLI metrics access; nil when
 	// metrics come from an external URL (no service proxy access).
 	Metrics *MetricsService
+	// ArgoCDNamespace, in gitops delivery mode, is where Argo CD runs: the
+	// reader may get its argocd-cm ConfigMap (by name only).
+	ArgoCDNamespace string
 }
 
 var readVerbs = []string{"get", "list", "watch"}
@@ -105,6 +112,11 @@ func Reader(o ReaderOptions) []any {
 	if m := o.Metrics; m != nil {
 		out = append(out, &rbacv1.Role{TypeMeta: tm("Role"), ObjectMeta: meta(ReaderMetricsName, m.Namespace), Rules: []rbacv1.PolicyRule{
 			{APIGroups: []string{""}, Resources: []string{"services/proxy"}, ResourceNames: []string{m.ProxyName()}, Verbs: []string{"get"}},
+		}})
+	}
+	if o.ArgoCDNamespace != "" {
+		out = append(out, &rbacv1.Role{TypeMeta: tm("Role"), ObjectMeta: meta(ReaderArgoCDName, o.ArgoCDNamespace), Rules: []rbacv1.PolicyRule{
+			{APIGroups: []string{""}, Resources: []string{"configmaps"}, ResourceNames: []string{ArgoCDConfigMap}, Verbs: []string{"get"}},
 		}})
 	}
 	return out

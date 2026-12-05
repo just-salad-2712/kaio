@@ -28,7 +28,8 @@ func newRBACCommand() *cobra.Command {
 --role reader prints the kaio-reader ClusterRole, a Role for the installation
 record in the KAIO system namespace and, unless metrics come from an external
 URL, a Role allowing the API server service proxy to the one Prometheus
-Service (spec 200 §4.8). It never grants secrets, pods/log, pods/exec,
+Service (spec 200 §4.8) and, in gitops delivery mode, a Role to get the
+argocd-cm ConfigMap by name (spec 210). It never grants secrets, pods/log, pods/exec,
 nodes/proxy, cluster-wide configmaps or write verbs. Bind it with your own
 RoleBindings/ClusterRoleBindings.
 
@@ -54,6 +55,9 @@ The applier role is generated from rendered addons and arrives with apply.`,
 					return fmt.Errorf("%w: %d error(s)", errInvalid, r.Diagnostics.Errors())
 				}
 				opts.Metrics = metricsService(r.Platform)
+				if d := r.Platform.Spec.Delivery; d != nil && d.Mode == v1alpha1.DeliveryGitOps && d.ArgoCD != nil {
+					opts.ArgoCDNamespace = d.ArgoCD.Namespace
+				}
 			}
 			b, err := rbac.YAML(rbac.Reader(opts))
 			if err != nil {

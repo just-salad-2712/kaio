@@ -293,6 +293,33 @@ func TestWiring(t *testing.T) {
 	if err := f.exec.Client.Get(ctx, client.ObjectKey{Namespace: "demo", Name: "theirs"}, got); err != nil {
 		t.Fatal("foreign object deleted")
 	}
+	// spec 230 AC10: volumes are never deleted, even when recorded.
+	for _, kind := range []string{"PersistentVolumeClaim", "PersistentVolume"} {
+		if err := f.exec.DeleteObjects(ctx, []record.ObjectRef{{APIVersion: "v1", Kind: kind, Namespace: "demo", Name: "data"}}); err == nil {
+			t.Errorf("%s deleted", kind)
+		}
+	}
+}
+
+// spec 230 AC10: a chart that would make Helm own volumes is refused, so
+// neither uninstall nor upgrade can delete them.
+func TestLabelerRefusesVolumes(t *testing.T) {
+	t.Parallel()
+	l := labeler{labels: map[string]string{engine.LabelPlatform: "demo-cluster"}}
+	for name, doc := range map[string]string{
+		"pvc":         "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata: {name: data}\n",
+		"pv":          "apiVersion: v1\nkind: PersistentVolume\nmetadata: {name: data}\n",
+		"sts deleted": "apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: db}\nspec: {persistentVolumeClaimRetentionPolicy: {whenDeleted: Delete}}\n",
+		"sts scaled":  "apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: db}\nspec: {persistentVolumeClaimRetentionPolicy: {whenScaled: Delete}}\n",
+	} {
+		if _, err := l.Run(bytes.NewBufferString(doc)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	ok := "apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: db}\nspec: {persistentVolumeClaimRetentionPolicy: {whenDeleted: Retain}}\n"
+	if _, err := l.Run(bytes.NewBufferString(ok)); err != nil {
+		t.Errorf("retained StatefulSet refused: %v", err)
+	}
 }
 
 func TestRetryTransient(t *testing.T) {

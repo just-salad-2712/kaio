@@ -412,11 +412,16 @@ func transient(err error) bool {
 }
 
 // DeleteObjects implements engine.Cluster. Objects that are gone, whose kind
-// is no longer served, or that are not managed by KAIO are skipped.
+// is no longer served, or that are not managed by KAIO are skipped; volumes
+// are refused (spec 230 AC10).
 func (e *Executor) DeleteObjects(ctx context.Context, refs []record.ObjectRef) error {
 	for _, r := range refs {
+		gvk := schema.FromAPIVersionAndKind(r.APIVersion, r.Kind)
+		if engine.IsVolumeKind(gvk.GroupKind()) {
+			return fmt.Errorf("delete %s %s/%s: KAIO never deletes volumes (spec 230 AC10)", r.Kind, r.Namespace, r.Name)
+		}
 		m := &metav1.PartialObjectMetadata{}
-		m.SetGroupVersionKind(schema.FromAPIVersionAndKind(r.APIVersion, r.Kind))
+		m.SetGroupVersionKind(gvk)
 		err := e.Client.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: r.Name}, m)
 		if apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
 			continue
@@ -539,7 +544,8 @@ func setLabels(o *unstructured.Unstructured, labels map[string]string) {
 }
 
 // labeler is a Helm post-renderer that adds the kaio.io/platform label to
-// every rendered object (spec 200 §4.4). app.kubernetes.io/managed-by stays
+// every rendered object (spec 200 §4.4) and refuses volumes KAIO would own
+// (spec 230 AC10). app.kubernetes.io/managed-by stays
 // Helm's: Helm's ownership checks require it, e.g. to adopt CRDs kept by an
 // earlier uninstall. With images set it rewrites every image reference to
 // its pinned form and refuses any image left without a digest (§4.6).
@@ -555,6 +561,9 @@ func (l labeler) Run(in *bytes.Buffer) (*bytes.Buffer, error) {
 	}
 	objs, err := decode(b)
 	if err != nil {
+		return nil, err
+	}
+	if err := engine.CheckNoVolumeOwnership(objs); err != nil {
 		return nil, err
 	}
 	if l.images != nil {
