@@ -5,9 +5,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
 	"github.com/just-salad-2712/kaio/internal/addons/registry"
+	"github.com/just-salad-2712/kaio/internal/buildinfo"
 	"github.com/just-salad-2712/kaio/internal/compat"
 )
 
@@ -141,6 +143,9 @@ func semantic(doc *document) Diagnostics {
 		at(EServerAuth, "spec.server", "set spec.server.auth.allowedGroups to the groups allowed to view",
 			"server.auth.allowedGroups is empty: nobody could be authorized")
 	}
+	if s := spec.Server; s != nil && s.Enabled != nil && *s.Enabled {
+		serverDeploy(s, spec, at)
+	}
 	if spec.Audit != nil && spec.Audit.Sink == v1alpha1.AuditFile && spec.Audit.Path == "" {
 		at(ESchemaRequired, "spec.audit", "set spec.audit.path", "audit.path is required when audit.sink is file")
 	}
@@ -179,4 +184,36 @@ func semantic(doc *document) Diagnostics {
 		owner[ns] = a.name
 	}
 	return ds
+}
+
+// digestRef matches an image reference by digest.
+var digestRef = regexp.MustCompile(`^[a-z0-9.-]+(?::[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$`)
+
+// serverDeploy checks what deploying the server needs (ADR-0018): an
+// image by digest and a TLS source.
+func serverDeploy(s *v1alpha1.ServerSpec, spec *v1alpha1.PlatformSpec, at func(Code, string, string, string, ...any)) {
+	switch {
+	case s.Image != "" && !digestRef.MatchString(s.Image):
+		at(EServerImage, "spec.server.image", "use registry/repository@sha256:<digest>", "server.image %q is not a reference by digest", s.Image)
+	case s.Image == "" && buildinfo.ServerImage() == "":
+		at(EServerImage, "spec.server", "set spec.server.image to the kaio-server image by digest, or use a release build of kaio",
+			"this development build of kaio has no kaio-server image")
+	}
+	cm := spec.Addons.CertManager
+	cmEnabled := cm != nil && cm.IsEnabled()
+	certManager := s.TLS != nil && s.TLS.CertManager != nil && *s.TLS.CertManager
+	secret := s.TLS != nil && s.TLS.SecretName != ""
+	switch {
+	case certManager && secret:
+		at(EServerTLS, "spec.server.tls", "set either certManager or secretName", "server.tls sets both certManager and secretName")
+	case !certManager && !secret:
+		at(EServerTLS, "spec.server.tls", "set tls.certManager: true (with the cert-manager addon) or tls.secretName",
+			"server.tls has no certificate source: the server only serves TLS in the cluster")
+	case certManager && !cmEnabled:
+		at(EServerTLS, "spec.server.tls.certManager", "enable the cert-manager addon or use tls.secretName",
+			"server.tls.certManager needs the cert-manager addon")
+	case certManager && cm.DefaultIssuer == "":
+		at(EServerTLS, "spec.server.tls.certManager", "set spec.addons.cert-manager.defaultIssuer",
+			"server.tls.certManager needs cert-manager's defaultIssuer")
+	}
 }

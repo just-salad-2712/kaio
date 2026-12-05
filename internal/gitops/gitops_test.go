@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -258,5 +259,22 @@ func TestRenderNeedsArgoConfig(t *testing.T) {
 	_, err := Render(context.Background(), desired(nil), e, Options{Format: FormatArgoCD})
 	if err == nil || !strings.Contains(err.Error(), "spec.delivery.argocd") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// ADR-0018: kaio-server syncs after the wiring, whose issuers its
+// Certificate needs.
+func TestRenderServerAfterWiring(t *testing.T) {
+	t.Parallel()
+	d := desired(map[string]any{})
+	d.Addons = append(d.Addons, engine.DesiredAddon{Name: "server", Namespace: "kaio-system",
+		Releases: []engine.DesiredRelease{release("kaio-server", "kaio-system", map[string]any{})}})
+	out, err := render(t, FormatManifests, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	objects(t, out, fmt.Sprintf("%02d-server/manifests.yaml", ServerWave))
+	if ServerWave <= WiringWave {
+		t.Errorf("server wave %d is not after wiring %d", ServerWave, WiringWave)
 	}
 }

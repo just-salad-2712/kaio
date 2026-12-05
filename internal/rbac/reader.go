@@ -9,6 +9,8 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
+
+	"github.com/just-salad-2712/kaio/api/v1alpha1"
 )
 
 // Names and defaults.
@@ -28,6 +30,30 @@ type MetricsService struct {
 	Namespace string
 	Name      string
 	Port      int
+}
+
+// The Prometheus Service of the monitoring addon.
+const (
+	monitoringPrometheusService = "prometheus-operated"
+	monitoringPrometheusPort    = 9090
+	defaultMonitoringNamespace  = "monitoring"
+)
+
+// MetricsFor returns the Prometheus Service KAIO reaches through the API
+// server proxy for p, or nil when metrics come from an external URL.
+func MetricsFor(p *v1alpha1.Platform) *MetricsService {
+	m := p.Spec.Metrics
+	if m != nil && m.Source == v1alpha1.MetricsExternal {
+		if s := m.ServiceRef; s != nil {
+			return &MetricsService{Namespace: s.Namespace, Name: s.Name, Port: s.Port}
+		}
+		return nil
+	}
+	ns := defaultMonitoringNamespace
+	if mon := p.Spec.Addons.Monitoring; mon != nil && mon.Namespace != "" {
+		ns = mon.Namespace
+	}
+	return &MetricsService{Namespace: ns, Name: monitoringPrometheusService, Port: monitoringPrometheusPort}
 }
 
 // ProxyName is the services/proxy resource name of s, as it appears in the

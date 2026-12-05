@@ -10,11 +10,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
 	"github.com/just-salad-2712/kaio/internal/addons/registry"
+	"github.com/just-salad-2712/kaio/internal/addons/server"
+	"github.com/just-salad-2712/kaio/internal/artifact"
 	"github.com/just-salad-2712/kaio/internal/compat"
 	"github.com/just-salad-2712/kaio/internal/config"
 	"github.com/just-salad-2712/kaio/internal/images"
@@ -103,19 +106,15 @@ func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform,
 		pins := imagePins(ea.Images, mirrors.ImageMirror)
 		for _, r := range rels {
 			r.Images = pins
-			if mirrors.ChartMirror != "" {
+			// Charts embedded in the binary are never fetched from a mirror.
+			if mirrors.ChartMirror != "" && !strings.HasPrefix(r.Chart.Repo, artifact.EmbeddedScheme) {
 				r.Chart.Repo = mirrors.ChartMirror
 			}
-			h, err := hashJSON(struct {
-				Chart  addon.ChartRef
-				NS     string
-				Values map[string]any
-				Images map[string]string `json:",omitempty"`
-			}{r.Chart, r.Namespace, r.Values, r.Images})
+			dr, err := desiredRelease(r)
 			if err != nil {
 				return nil, fmt.Errorf("render %s: %w", name, err)
 			}
-			da.Releases = append(da.Releases, DesiredRelease{HelmRelease: r, Hash: h})
+			da.Releases = append(da.Releases, dr)
 		}
 		d.Addons = append(d.Addons, da)
 
@@ -138,22 +137,54 @@ func Render(ctx context.Context, reg *registry.Registry, cfg *v1alpha1.Platform,
 			objs = append(early, objs...)
 		}
 		slices.SortStableFunc(objs, compareObjects)
-		for _, o := range objs {
-			labels := o.GetLabels()
-			if labels == nil {
-				labels = map[string]string{}
-			}
-			labels[LabelManagedBy] = ManagedBy
-			labels[LabelPlatform] = d.Platform
-			labels[LabelAddon] = name
-			o.SetLabels(labels)
-			d.Wiring = append(d.Wiring, o)
+		d.addWiring(name, objs)
+	}
+	// The built-in server is installed last: it reads every addon and its
+	// chart may request a certificate from cert-manager (ADR-0018).
+	if server.Enabled(eff) {
+		r, err := server.Render(cfg, eff)
+		if err != nil {
+			return nil, fmt.Errorf("render %s: %w", server.Name, err)
 		}
+		dr, err := desiredRelease(r)
+		if err != nil {
+			return nil, fmt.Errorf("render %s: %w", server.Name, err)
+		}
+		d.Addons = append(d.Addons, DesiredAddon{Name: server.Name, Version: r.Chart.Version, Namespace: r.Namespace, Releases: []DesiredRelease{dr}})
 	}
 	if d.WiringHash, err = hashJSON(d.Wiring); err != nil {
 		return nil, fmt.Errorf("render: %w", err)
 	}
 	return d, nil
+}
+
+// addWiring labels objs as wiring of the named addon and appends them.
+func (d *Desired) addWiring(name string, objs []*unstructured.Unstructured) {
+	for _, o := range objs {
+		labels := o.GetLabels()
+		if labels == nil {
+			labels = map[string]string{}
+		}
+		labels[LabelManagedBy] = ManagedBy
+		labels[LabelPlatform] = d.Platform
+		labels[LabelAddon] = name
+		o.SetLabels(labels)
+		d.Wiring = append(d.Wiring, o)
+	}
+}
+
+// desiredRelease hashes the inputs of r (spec 200 §4.4).
+func desiredRelease(r addon.HelmRelease) (DesiredRelease, error) {
+	h, err := hashJSON(struct {
+		Chart  addon.ChartRef
+		NS     string
+		Values map[string]any
+		Images map[string]string `json:",omitempty"`
+	}{r.Chart, r.Namespace, r.Values, r.Images})
+	if err != nil {
+		return DesiredRelease{}, err
+	}
+	return DesiredRelease{HelmRelease: r, Hash: h}, nil
 }
 
 // imagePins maps each matrix image to its digest reference, under mirror

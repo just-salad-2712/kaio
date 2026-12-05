@@ -1,0 +1,12 @@
+apiVersion: v2
+name: kaio-server
+description: kaio-server, KAIO's read-only REST API and MCP endpoint (spec 500)
+type: application
+# The chart version follows KAIO's minor release line (ADR-0018).
+version: 0.1.0
+appVersion: "0.1.0"
+license: Apache-2.0
+home: https://github.com/just-salad-2712/kaio
+sources:
+  - https://github.com/just-salad-2712/kaio
+kubeVersion: ">=1.35.0-0"

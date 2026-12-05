@@ -30,6 +30,15 @@ help: ## Show this help
 build: ## Build bin/kaio (reproducible, CGO disabled)
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN_DIR)/kaio ./cmd/kaio
 
+# IMAGE names the kaio-server image make image builds (ADR-0018).
+IMAGE ?= localhost:5001/kaio:dev
+
+.PHONY: image
+image: ## Build the kaio-server image $(IMAGE) for linux/amd64 (docker)
+	rm -rf $(BIN_DIR)/image && mkdir -p $(BIN_DIR)/image
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN_DIR)/image/kaio ./cmd/kaio
+	docker build --platform linux/amd64 -f build/Dockerfile -t $(IMAGE) $(BIN_DIR)/image
+
 .PHONY: test
 test: ## Run unit tests with the race detector
 	go test -race -count=1 ./...
@@ -63,6 +72,10 @@ vuln: ## Scan for known vulnerabilities (govulncheck)
 .PHONY: schema
 schema: ## Regenerate schemas/v1alpha1/platform.json from api/v1alpha1
 	go run ./hack/schemagen > schemas/v1alpha1/platform.json
+
+.PHONY: chart-rbac
+chart-rbac: ## Regenerate charts/kaio-server/templates/rbac.yaml from internal/rbac
+	go run ./hack/chart-rbac > charts/kaio-server/templates/rbac.yaml
 
 .PHONY: verify-matrix
 verify-matrix: ## Verify every compat-matrix chart and image digest (network)

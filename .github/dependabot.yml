@@ -20,3 +20,7 @@ updates:
           - "helm.sh/helm/v4"
       gomod:
         patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /build
+    schedule:
+      interval: weekly

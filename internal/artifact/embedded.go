@@ -4,12 +4,19 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
 	"sort"
 	"strings"
+	"sync"
 
+	"sigs.k8s.io/yaml"
+
+	kaiocharts "github.com/just-salad-2712/kaio/charts"
 	"github.com/just-salad-2712/kaio/internal/compat"
 	charts "github.com/just-salad-2712/kaio/third_party/charts"
 )
@@ -71,6 +78,16 @@ func Pack(fsys fs.FS, dir, chartName string) ([]byte, error) {
 // the matrix version, so a mismatch between vendored source and matrix
 // entry fails like any digest mismatch.
 func embedded(c compat.Chart) ([]byte, error) {
+	if c.Name == kaiocharts.ServerChart {
+		sc, b, err := serverChart()
+		if err != nil {
+			return nil, err
+		}
+		if c.Repo != sc.Repo || c.Version != sc.Version {
+			return nil, fmt.Errorf("chart %s %s: this binary embeds %s %s", c.Name, c.Version, sc.Name, sc.Version)
+		}
+		return b, nil
+	}
 	dir := strings.TrimPrefix(c.Repo, EmbeddedScheme)
 	if dir == "" || strings.ContainsAny(dir, "/\\") || dir != c.Name+"-"+c.Version {
 		return nil, fmt.Errorf("chart %s %s: embedded repository must be %s%s-%s", c.Name, c.Version, EmbeddedScheme, c.Name, c.Version)
@@ -79,4 +96,46 @@ func embedded(c compat.Chart) ([]byte, error) {
 		return nil, fmt.Errorf("chart %s %s: not vendored in this binary", c.Name, c.Version)
 	}
 	return Pack(charts.FS, dir, c.Name)
+}
+
+var serverChartOnce = sync.OnceValues(func() (compat.Chart, error) {
+	b, err := Pack(kaiocharts.FS, kaiocharts.ServerChart, kaiocharts.ServerChart)
+	if err != nil {
+		return compat.Chart{}, err
+	}
+	raw, err := fs.ReadFile(kaiocharts.FS, kaiocharts.ServerChart+"/Chart.yaml")
+	if err != nil {
+		return compat.Chart{}, fmt.Errorf("kaio-server chart: %w", err)
+	}
+	var meta struct {
+		Version string `json:"version"`
+	}
+	if err := yaml.Unmarshal(raw, &meta); err != nil {
+		return compat.Chart{}, fmt.Errorf("kaio-server chart: Chart.yaml: %w", err)
+	}
+	if meta.Version == "" {
+		return compat.Chart{}, errors.New("kaio-server chart: no version in Chart.yaml")
+	}
+	return compat.Chart{
+		Name: kaiocharts.ServerChart, Repo: EmbeddedScheme + kaiocharts.ServerChart + "-" + meta.Version,
+		Version: meta.Version, Digest: sha256Digest(b),
+	}, nil
+})
+
+func serverChart() (compat.Chart, []byte, error) {
+	c, err := serverChartOnce()
+	if err != nil {
+		return c, nil, err
+	}
+	b, err := Pack(kaiocharts.FS, kaiocharts.ServerChart, kaiocharts.ServerChart)
+	return c, b, err
+}
+
+// ServerChart is the first-party kaio-server chart embedded in this
+// binary (ADR-0018), with the digest of its deterministic package.
+func ServerChart() (compat.Chart, error) { return serverChartOnce() }
+
+func sha256Digest(b []byte) string {
+	s := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(s[:])
 }

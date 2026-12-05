@@ -26,6 +26,8 @@ metadata:
 spec:
   server:
     enabled: ENABLED
+    image: registry.example.com/kaio@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    tls: {secretName: kaio-server-tls}
     scanInterval: 5m
     auth:
       mode: MODE
