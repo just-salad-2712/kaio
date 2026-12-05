@@ -320,6 +320,20 @@ func TestRetryTransient(t *testing.T) {
 	}
 }
 
+func TestWebhookDown(t *testing.T) {
+	t.Parallel()
+	for msg, want := range map[string]bool{
+		`failed calling webhook "validate-policy.kyverno.svc": dial tcp 192.0.2.10:443: connect: connection refused`: true,
+		`failed calling webhook "x": service "x" has no endpoints available`:                                         true,
+		`failed calling webhook "x": admission denied: hostPath is not allowed`:                                      false,
+		`resource Deployment/kyverno/kaio-kyverno not ready. status: InProgress`:                                     false,
+	} {
+		if got := webhookDown(errors.New(msg)); got != want {
+			t.Errorf("webhookDown(%q) = %v", msg, got)
+		}
+	}
+}
+
 func TestMissingKinds(t *testing.T) {
 	t.Parallel()
 	for err, want := range map[error]bool{
