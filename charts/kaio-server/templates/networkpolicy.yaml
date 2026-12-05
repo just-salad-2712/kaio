@@ -48,8 +48,19 @@ spec:
             cidr: {{ . }}
         {{- end }}
       {{- end }}
+    {{- if .Values.oidc.sessionKeySecret }}
+    # OIDC issuer (discovery, JWKS, token endpoint), HTTPS only.
+    - ports:
+        - port: 443
+          protocol: TCP
+      to:
+        {{- range .Values.networkPolicy.idpCIDRs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+    {{- end }}
     # Metrics are read through the API server service proxy; add egress
-    # for an external metrics URL or an OIDC issuer here.
+    # for an external metrics URL here.
     {{- with .Values.networkPolicy.extraEgress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

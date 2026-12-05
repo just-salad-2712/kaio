@@ -5,7 +5,7 @@ import "testing"
 // Spec 500 AC4: an enabled server needs allowedGroups, in both auth modes.
 func TestServerAuth(t *testing.T) {
 	t.Parallel()
-	const oidc = "oidc: {issuerURL: \"https://idp.example.com\", clientID: kaio}"
+	const oidc = "oidc: {issuerURL: \"https://idp.example.com\", clientID: kaio, sessionKeyRef: {name: kaio-session}, redirectURL: \"https://kaio.example.com/oauth2/callback\"}"
 	// deploy holds what every enabled server needs besides auth (ADR-0018).
 	const deploy = "image: " + testImage + ", tls: {secretName: kaio-server-tls}, "
 	tests := []struct {
@@ -19,6 +19,14 @@ func TestServerAuth(t *testing.T) {
 		{"oidc without groups", "  server: {enabled: true, " + deploy + "auth: {mode: oidc, " + oidc + "}}\n", []want{{code: EServerAuth, path: "spec.server"}}},
 		{"oidc with empty groups", "  server: {enabled: true, " + deploy + "auth: {mode: oidc, allowedGroups: [], " + oidc + "}}\n", []want{{code: EServerAuth}}},
 		{"no auth block", "  server: {enabled: true, " + deploy + "}\n", []want{{code: EServerAuth, msgContain: "allowedGroups"}}},
+		// ADR-0019: oidc needs a session key and an external URL.
+		{"oidc without session key", "  server: {enabled: true, " + deploy + "auth: {mode: oidc, allowedGroups: [g], oidc: {issuerURL: \"https://idp.example.com\", clientID: kaio, redirectURL: \"https://kaio.example.com/oauth2/callback\"}}}\n",
+			[]want{{code: EServerAuth, path: "spec.server.auth.oidc", msgContain: "sessionKeyRef"}}},
+		{"oidc without external URL", "  server: {enabled: true, " + deploy + "auth: {mode: oidc, allowedGroups: [g], oidc: {issuerURL: \"https://idp.example.com\", clientID: kaio, sessionKeyRef: {name: s}}}}\n",
+			[]want{{code: EServerAuth, path: "spec.server.auth.oidc", msgContain: "external URL"}}},
+		{"oidc redirect from ingress host", "  server: {enabled: true, " + deploy + "ingress: {enabled: true, host: kaio.example.com}, auth: {mode: oidc, allowedGroups: [g], oidc: {issuerURL: \"https://idp.example.com\", clientID: kaio, sessionKeyRef: {name: s}}}}\n", nil},
+		{"oidc plain http redirect", "  server: {enabled: true, " + deploy + "auth: {mode: oidc, allowedGroups: [g], oidc: {issuerURL: \"https://idp.example.com\", clientID: kaio, sessionKeyRef: {name: s}, redirectURL: \"http://kaio.example.com/cb\"}}}\n",
+			[]want{{code: ESchemaType, path: "spec.server.auth.oidc.redirectURL"}}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

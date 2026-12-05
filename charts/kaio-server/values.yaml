@@ -22,6 +22,13 @@ tls:
     issuerKind: ClusterIssuer
     dnsNames: []
 
+# oidc auth mode (ADR-0019): Secrets in the release namespace, mounted as
+# files. sessionKeySecret holds entry key (at least 32 random bytes);
+# clientSecretSecret holds entry client-secret (empty for a public client).
+oidc:
+  sessionKeySecret: ""
+  clientSecretSecret: ""
+
 ports:
   https: 8443
   metrics: 9090
@@ -39,6 +46,9 @@ networkPolicy:
   apiServer:
     cidrs: []
     ports: [443, 6443]
+  # In oidc mode: CIDRs of the issuer, reached on TCP 443. Narrow this to
+  # your IdP's addresses (or your HTTPS proxy's) where you can.
+  idpCIDRs: ["0.0.0.0/0"]
   # Namespaces allowed to scrape the metrics port.
   metricsFrom: []
   # Further egress rules (NetworkPolicyEgressRule), e.g. an external

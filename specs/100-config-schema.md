@@ -4,7 +4,7 @@ title: "`kaio.yaml` configuration schema (v1alpha1)"
 status: implemented
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-001, ADR-0005, ADR-0006, ADR-0018]
+related: [spec-001, ADR-0005, ADR-0006, ADR-0018, ADR-0019]
 personas: [P1, P2, P4]
 use_cases: [UC1, UC2, UC3, UC5]
 ---
@@ -200,7 +200,9 @@ Spec 200 adds `E_DEPENDENCY_MISSING` (a `Hard` dependency is not enabled) and
 server is enabled, the build carries no image and `server.image` is unset, or
 the reference has no digest) and `E_SERVER_TLS` (`server.tls` sets both or
 neither of `secretName` and `certManager`, or `certManager` without an enabled
-cert-manager addon and `defaultIssuer`). ADR-0014 adds
+cert-manager addon and `defaultIssuer`). ADR-0019 adds `server.auth.oidc.sessionKeyRef`
+(required in `oidc` mode), `redirectURL` (https; defaults to the ingress host,
+else `E_SERVER_AUTH`), `groupsClaim` and `scopes`. ADR-0014 adds
 `E_LICENSE_DENIED`: an enabled addon, or a deployed component of it, has a
 license matched by `spec.policy.licenses.deny`. Matching is case-insensitive;
 a deprecated SPDX id such as `AGPL-3.0` matches its `-only` and `-or-later`

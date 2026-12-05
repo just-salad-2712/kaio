@@ -325,11 +325,23 @@ type ServerAuth struct {
 	OIDC          *OIDCSpec `json:"oidc,omitempty"`
 }
 
-// OIDCSpec configures OIDC login. The client secret is only referenced.
+// OIDCSpec configures OIDC login (ADR-0019). Secrets are only referenced;
+// the chart mounts them into the pods.
 type OIDCSpec struct {
-	IssuerURL       string     `json:"issuerURL" kaio:"required,format=url"`
-	ClientID        string     `json:"clientID" kaio:"required"`
+	IssuerURL string `json:"issuerURL" kaio:"required,format=url"`
+	ClientID  string `json:"clientID" kaio:"required"`
+	// ClientSecretRef names a Secret with entry client-secret; omit it for
+	// a public client (PKCE only).
 	ClientSecretRef *ObjectRef `json:"clientSecretRef,omitempty"`
+	// SessionKeyRef names a Secret with entry key (at least 32 bytes) that
+	// seals session cookies; required in oidc mode.
+	SessionKeyRef *ObjectRef `json:"sessionKeyRef,omitempty"`
+	// RedirectURL defaults to https://<ingress.host>/oauth2/callback.
+	RedirectURL string `json:"redirectURL,omitempty" kaio:"format=url"`
+	// GroupsClaim is the ID token claim with the user's groups (default groups).
+	GroupsClaim string `json:"groupsClaim,omitempty"`
+	// Scopes are requested besides openid (default email, profile).
+	Scopes []string `json:"scopes,omitempty"`
 }
 
 // ServerIngress optionally exposes the server through an Ingress.

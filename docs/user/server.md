@@ -12,7 +12,7 @@ spec:
     scanInterval: 10m
     tls: {certManager: true}       # or {secretName: my-tls}
     auth:
-      mode: kubernetes             # default; oidc arrives later
+      mode: kubernetes             # default; or oidc, below
       allowedGroups: ["platform-team"]
 ```
 
@@ -62,6 +62,43 @@ user must be in one of `allowedGroups`:
 | no or invalid token | 401 with `WWW-Authenticate: Bearer` |
 | valid token, not in `allowedGroups` | 403 (audited) |
 | over the rate limit (120/min API, 60/min MCP, per identity) | 429 with `Retry-After` |
+
+### `oidc` mode
+
+```yaml
+spec:
+  server:
+    ingress: {enabled: true, host: kaio.example.com}
+    auth:
+      mode: oidc
+      allowedGroups: ["platform-team"]
+      oidc:
+        issuerURL: https://idp.example.com
+        clientID: kaio
+        clientSecretRef: {name: kaio-oidc}      # entry client-secret; omit for a public client
+        sessionKeyRef: {name: kaio-session}     # entry key, at least 32 random bytes
+        # redirectURL: https://kaio.example.com/oauth2/callback  (default from ingress.host)
+        # groupsClaim: groups
+        # scopes: [email, profile]
+```
+
+Create both Secrets in `kaio-system` before `kaio apply`, for example with
+`kubectl create secret generic kaio-session -n kaio-system --from-literal=key="$(openssl rand -base64 48)"`.
+They are mounted into the pods; the server has no permission to read Secrets
+through the API. Restart the pods to rotate the session key, which signs
+everyone out.
+
+- Browsers sign in at `/login` (Authorization Code with PKCE). Register
+  `https://<host>/oauth2/callback` as the redirect URI at the IdP. The session
+  cookie lasts 8 hours, or 1 hour without activity. `POST /logout` signs out.
+- `/api` and `/mcp` take a bearer JWT from the issuer whose audience includes
+  `clientID` (an ID token, or a JWT access token issued for KAIO). Opaque
+  access tokens are refused.
+- The identity is the verified `email`, or else `sub`, prefixed with `oidc:`;
+  groups come from `groupsClaim`.
+- The NetworkPolicy allows egress on TCP 443 to any address in `oidc` mode.
+  When you install the chart directly, narrow it with
+  `networkPolicy.idpCIDRs`.
 
 ## REST API (`/api/v1alpha1`)
 

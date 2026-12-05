@@ -216,4 +216,22 @@ func serverDeploy(s *v1alpha1.ServerSpec, spec *v1alpha1.PlatformSpec, at func(C
 		at(EServerTLS, "spec.server.tls.certManager", "set spec.addons.cert-manager.defaultIssuer",
 			"server.tls.certManager needs cert-manager's defaultIssuer")
 	}
+	if s.Auth != nil && s.Auth.Mode == v1alpha1.AuthOIDC && s.Auth.OIDC != nil {
+		serverOIDC(s, at)
+	}
+}
+
+// serverOIDC checks what oidc mode needs at runtime (ADR-0019): a session
+// key and an https redirect URL, explicit or from the ingress host.
+func serverOIDC(s *v1alpha1.ServerSpec, at func(code Code, path, hint, format string, args ...any)) {
+	o := s.Auth.OIDC
+	if o.SessionKeyRef == nil || o.SessionKeyRef.Name == "" {
+		at(EServerAuth, "spec.server.auth.oidc", "reference a Secret in kaio-system with a random 32-byte entry key",
+			"auth.oidc.sessionKeyRef is required: session cookies are sealed with it")
+	}
+	// The schema keeps redirectURL to https (format=url).
+	if o.RedirectURL == "" && (s.Ingress == nil || s.Ingress.Host == "") {
+		at(EServerAuth, "spec.server.auth.oidc", "set auth.oidc.redirectURL or server.ingress.host",
+			"oidc login needs the server's external URL")
+	}
 }

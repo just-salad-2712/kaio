@@ -28,6 +28,7 @@ spec:
     enabled: ENABLED
     image: registry.example.com/kaio@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     tls: {secretName: kaio-server-tls}
+    ingress: {enabled: true, host: kaio.example.com}
     scanInterval: 5m
     auth:
       mode: MODE
@@ -43,7 +44,7 @@ func loadServerConfig(t *testing.T, enabled, mode string) *config.Result {
 	p := filepath.Join(t.TempDir(), "kaio.yaml")
 	body := strings.NewReplacer("ENABLED", enabled, "MODE", mode).Replace(serverConfig)
 	if mode == "oidc" {
-		body = strings.Replace(body, "      allowedGroups:", "      oidc: {issuerURL: https://idp.example.com, clientID: kaio, clientSecretRef: {name: kaio-oidc}}\n      allowedGroups:", 1)
+		body = strings.Replace(body, "      allowedGroups:", "      oidc: {issuerURL: https://idp.example.com, clientID: kaio, clientSecretRef: {name: kaio-oidc}, sessionKeyRef: {name: kaio-session}}\n      allowedGroups:", 1)
 	}
 	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -69,7 +70,8 @@ func TestServerSettings(t *testing.T) {
 		{"plain HTTP everywhere", ok, serverFlags{listen: ":8443"}, server.ErrPlainHTTP.Error()},
 		{"half TLS", ok, serverFlags{listen: ":8443", tlsCert: "c"}, "go together"},
 		{"disabled", loadServerConfig(t, "false", "kubernetes"), serverFlags{listen: "127.0.0.1:8080"}, "spec.server.enabled"},
-		{"oidc not yet", loadServerConfig(t, "true", "oidc"), serverFlags{listen: "127.0.0.1:8080"}, "not supported yet"},
+		{"oidc without session key", loadServerConfig(t, "true", "oidc"), serverFlags{listen: "127.0.0.1:8080"}, "--session-key-file"},
+		{"oidc", loadServerConfig(t, "true", "oidc"), serverFlags{listen: "127.0.0.1:8080", sessionKeyFile: "key"}, ""},
 		{"short interval", ok, serverFlags{listen: "127.0.0.1:8080", scanInterval: time.Second}, "below 1m"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -89,6 +91,33 @@ func TestServerSettings(t *testing.T) {
 				t.Errorf("not a usage error: %v", err)
 			}
 		})
+	}
+}
+
+// ADR-0019: secrets come from mounted files; the redirect URL defaults
+// to the ingress host.
+func TestNewOIDC(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	srv := loadServerConfig(t, "true", "oidc").Effective.Spec.Server
+	f := &serverFlags{sessionKeyFile: write("key", strings.Repeat("k", 32)), clientSecretFile: write("secret", "FAKE-SECRET-DO-NOT-USE\n")}
+	o, err := newOIDC(f, srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.RedirectURL != "https://kaio.example.com/oauth2/callback" || o.ClientSecret != "FAKE-SECRET-DO-NOT-USE" || o.ClientID != "kaio" {
+		t.Errorf("%+v", o)
+	}
+	f.sessionKeyFile = write("short", "short")
+	if _, err := newOIDC(f, srv); err == nil || !strings.Contains(err.Error(), "at least 32") {
+		t.Errorf("short key: %v", err)
 	}
 }
 

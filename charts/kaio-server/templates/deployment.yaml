@@ -43,6 +43,14 @@ spec:
             - --metrics-listen=:{{ .Values.ports.metrics }}
             - --tls-cert=/etc/kaio/tls/tls.crt
             - --tls-key=/etc/kaio/tls/tls.key
+            {{- with .Values.oidc }}
+            {{- if .sessionKeySecret }}
+            - --session-key-file=/var/run/kaio/session/key
+            {{- end }}
+            {{- if .clientSecretSecret }}
+            - --oidc-client-secret-file=/var/run/kaio/oidc/client-secret
+            {{- end }}
+            {{- end }}
           env:
             - name: POD_NAME
               valueFrom:
@@ -87,6 +95,16 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.oidc.sessionKeySecret }}
+            - name: session-key
+              mountPath: /var/run/kaio/session
+              readOnly: true
+            {{- end }}
+            {{- if .Values.oidc.clientSecretSecret }}
+            - name: oidc-client
+              mountPath: /var/run/kaio/oidc
+              readOnly: true
+            {{- end }}
       volumes:
         - name: config
           configMap:
@@ -97,6 +115,25 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi
+        {{- /* ADR-0019: OIDC Secrets are mounted, never read through the API. */}}
+        {{- with .Values.oidc.sessionKeySecret }}
+        - name: session-key
+          secret:
+            secretName: {{ . }}
+            defaultMode: 0440
+            items:
+              - key: key
+                path: key
+        {{- end }}
+        {{- with .Values.oidc.clientSecretSecret }}
+        - name: oidc-client
+          secret:
+            secretName: {{ . }}
+            defaultMode: 0440
+            items:
+              - key: client-secret
+                path: client-secret
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

@@ -32,6 +32,7 @@ spec:
         issuerURL: https://idp.example.com
         clientID: kaio
         clientSecretRef: { name: kaio-oidc }
+        sessionKeyRef: { name: kaio-session }
     ingress:
       enabled: false
       host: kaio.example.com

@@ -4,7 +4,7 @@ title: kaio-server and read-only Web UI (beta)
 status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-001, spec-200, spec-300, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0017, ADR-0018]
+related: [spec-001, spec-200, spec-300, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0017, ADR-0018, ADR-0019]
 personas: [P1, P2, P3, P4]
 use_cases: [UC4, UC6, UC7, UC8, UC9, UC13]
 ---
@@ -41,7 +41,8 @@ MCP endpoint — without handing anyone cluster write access or Secrets.
   ClusterRole `kaio-server` (the `kaio-reader` rules, generated from the same
   code, ADR-0018) plus one namespaced Role in `kaio-system` (see §4.2 and ADR-0013): `leases`
   (get/create/update), `configmaps` (get/list/watch/create/update/delete) for
-  KAIO's own reports and audit buffer, and `get` on the named Secrets in §5.
+  KAIO's own reports and audit buffer. No `secrets` access: the OIDC Secrets
+  are mounted as files (§5, ADR-0019).
   In `kubernetes` auth mode it may also `create` `tokenreviews`: a review
   persists nothing (ADR-0017).
 - Pod security: non-root, read-only root filesystem, `seccompProfile: RuntimeDefault`,
@@ -72,7 +73,11 @@ spec:
       oidc:
         issuerURL: https://idp.example.com
         clientID: kaio
-        clientSecretRef: { name: kaio-oidc }   # reference only
+        clientSecretRef: { name: kaio-oidc }   # reference only; entry client-secret
+        sessionKeyRef: { name: kaio-session }  # required in oidc mode; entry key, >= 32 bytes
+        # redirectURL: https://kaio.example.com/oauth2/callback   # default from ingress.host
+        # groupsClaim: groups
+        # scopes: [email, profile]
     ingress:
       enabled: false
       host: kaio.example.com
@@ -125,8 +130,12 @@ records without argument values).
   (issuer, audience, signature via JWKS, expiry, nonce). Sessions are
   server-side state encoded in an encrypted, signed cookie (AES-GCM; key from a
   Secret referenced by name, rotated by restart); cookie `HttpOnly`, `Secure`,
-  `SameSite=Lax`, 8 h absolute / 1 h idle timeout. Bearer access tokens
-  accepted on `/api` and `/mcp`.
+  `SameSite=Lax`, 8 h absolute / 1 h idle timeout. Bearer tokens accepted on
+  `/api` and `/mcp` are JWTs from the issuer whose audience includes the
+  client ID (ID tokens or JWT access tokens; opaque tokens are refused). The
+  session cookie is accepted on UI paths only. Routes `GET /login`,
+  `GET /oauth2/callback`, `POST /logout`; the redirect URL defaults to
+  `https://<ingress.host>/oauth2/callback` (amended 2026-12-05, M8d, ADR-0019).
 - **`kubernetes` mode:** bearer tokens validated with `TokenReview`; group
   membership checked against `allowedGroups`. UI login via pasted token is
   **not** offered (tokens in browsers are discouraged).
@@ -155,9 +164,10 @@ records without argument values).
 ## 5. Security considerations
 - **Blast radius:** server identity is `kaio-reader`; compromise yields read
   access to non-Secret cluster state, nothing more.
-- **Secrets:** OIDC client secret and session key are read from Secrets
-  **referenced by name** via a dedicated, narrowly scoped Role
-  (`get` on those two named Secrets in `kaio-system` only).
+- **Secrets:** OIDC client secret and session key come from Secrets
+  **referenced by name**, mounted into the pods as read-only files; the
+  server has no `secrets` permission at all (amended 2026-12-05, M8d,
+  ADR-0019: narrower than a Role with `get` on the two Secrets).
 - **Prompt injection / XSS:** untrusted cluster text rendered only through
   `html/template` escaping, inside visually marked blocks; never as HTML.
 - **CSRF/clickjacking:** CSRF tokens, `frame-ancestors 'none'`.
@@ -167,10 +177,10 @@ records without argument values).
 
 ## 6. Acceptance Criteria
 - [x] AC1: With `server.enabled: true`, `kaio apply` on kind deploys 2 Ready replicas; deleting the leader causes the other to take over scans within 30 s.
-- [x] AC2: The server ServiceAccount can perform no write and no `secrets` access except `get` on the two named Secrets (RBAC test via `SubjectAccessReview`).
+- [x] AC2: The server ServiceAccount can perform no write and no `secrets` access (RBAC test via `SubjectAccessReview`; amended 2026-12-05, M8d: the two OIDC Secrets are mounted, so no exception is needed).
 - [x] AC3: Every UI page, API route, and `/mcp` returns 401 without credentials, and 403 for an authenticated identity outside `allowedGroups` (M8b: API, `/mcp` and every other path; UI pages re-checked in M9).
 - [x] AC4: Config with `server.enabled: true` and empty `auth.allowedGroups` fails validation with `E_SERVER_AUTH`, in either auth mode (amended 2026-12-05, M8a: `allowedGroups` moved from `auth.oidc` to `auth`, which also serves `kubernetes` mode).
-- [ ] AC5: OIDC login with a mock IdP succeeds; tokens with wrong audience, issuer, nonce, or expired are rejected.
+- [x] AC5: OIDC login with a mock IdP succeeds; tokens with wrong audience, issuer, nonce, or expired are rejected.
 - [ ] AC6: All responses carry the headers in §4.5; CSP blocks an injected inline script (browser test).
 - [ ] AC7: An event containing `<script>` and injection text renders escaped inside a marked untrusted block (E6 in browser).
 - [x] AC8: No response, log line, metric label, or audit record contains canary Secret values, session cookies, or bearer tokens (E7 extended; M8c: API, `/mcp`, logs and metrics on kind; session cookies re-checked in M9).
@@ -180,7 +190,7 @@ records without argument values).
 - [x] AC12: Rate limits return 429 with `Retry-After` when exceeded.
 - [x] AC13: Container runs as non-root with read-only root filesystem and no capabilities (pod spec test + Kyverno `restricted` policies pass; amended 2026-12-05, M8c: the kind e2e runs the pods in a namespace enforcing the `restricted` Pod Security Standard, which checks the same controls without installing Kyverno).
 - [ ] AC14: Web UI pages meet WCAG 2.1 AA color contrast and are keyboard navigable (automated axe check).
-- [x] AC15: The server identity can write only `leases` and `configmaps` in `kaio-system` (plus `get` on the two named Secrets); any write elsewhere is denied (SubjectAccessReview matrix test).
+- [x] AC15: The server identity can write only `leases` and `configmaps` in `kaio-system`; any write elsewhere is denied (SubjectAccessReview matrix test).
 - [ ] AC16: With NetworkPolicy enforced (kind + Calico in CI), egress to any destination other than DNS, API server, Prometheus, and the configured IdP fails.
 - [x] AC17: A scan producing > 2 MiB of findings is stored in multiple chunks ≤ 512 KiB, read back losslessly, and only the last 3 scans remain.
 

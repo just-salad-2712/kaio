@@ -40,6 +40,9 @@ type Options struct {
 	// (spec 500 §4.4). An empty list authorizes nobody.
 	Auth          Authenticator
 	AllowedGroups []string
+	// OIDC, in oidc mode, adds the browser login and the session-cookie
+	// UI routes (ADR-0019); it is the Authenticator when Auth is nil.
+	OIDC *OIDC
 	// Audit is the primary audit sink (stdout); Ring, when set, also
 	// receives every record and backs the audit API.
 	Audit store.AuditSink
@@ -70,6 +73,9 @@ type Server struct {
 
 // New checks o and builds the handlers.
 func New(o Options) (*Server, error) {
+	if o.Auth == nil && o.OIDC != nil {
+		o.Auth = o.OIDC
+	}
 	if o.Backend == nil || o.Knowledge == nil || o.Auth == nil || o.Audit == nil {
 		return nil, errors.New("server: Backend, Knowledge, Auth and Audit are required")
 	}
@@ -129,6 +135,12 @@ func (s *Server) routes(mcpSrv *mcp.Server) http.Handler {
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return mcpSrv },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: s.opts.Log})
 	mux.Handle("/mcp", s.chain("/mcp", s.mcpRate, false, withTokenInfo(mcpHandler)))
+	if s.opts.OIDC != nil {
+		mux.Handle("GET /{$}", s.uiChain("/", http.HandlerFunc(s.home)))
+		mux.Handle("GET /login", s.anonChain("/login", s.login))
+		mux.Handle("GET /oauth2/callback", s.anonChain("/oauth2/callback", s.callback))
+		mux.Handle("POST /logout", s.anonChain("/logout", s.logout))
+	}
 	// Everything else is authenticated too, so an anonymous client learns
 	// nothing about which paths exist.
 	mux.Handle("/", s.chain("/", s.apiRate, true, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -137,14 +149,24 @@ func (s *Server) routes(mcpSrv *mcp.Server) http.Handler {
 	return securityHeaders(mux)
 }
 
+func (s *Server) oidcReady() error {
+	if s.opts.OIDC == nil {
+		return nil
+	}
+	return s.opts.OIDC.Ready()
+}
+
 // Internal is the handler of the separate metrics and probe port.
 func (s *Server) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", s.opts.Metrics.Handler())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
-		if s.opts.Ready != nil {
-			if err := s.opts.Ready(); err != nil {
+		for _, ready := range []func() error{s.opts.Ready, s.oidcReady} {
+			if ready == nil {
+				continue
+			}
+			if err := ready(); err != nil {
 				http.Error(w, "not ready", http.StatusServiceUnavailable)
 				return
 			}
