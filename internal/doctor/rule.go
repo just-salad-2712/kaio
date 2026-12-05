@@ -3,6 +3,7 @@ package doctor
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -81,9 +82,16 @@ func Select(rules []Rule, o Options) []Rule {
 // first), then ID and resource, so output is stable.
 func Run(ctx context.Context, e *Env, rules []Rule) *Report {
 	rep := &Report{Platform: e.Platform, Findings: []Finding{}}
+	var noMetrics []string
+	var reason string
 	for _, r := range rules {
 		rep.Rules = append(rep.Rules, r.ID)
 		fs, err := r.Run(ctx, e)
+		if errors.Is(err, errNoMetrics) {
+			noMetrics = append(noMetrics, r.ID)
+			reason = err.Error()
+			continue
+		}
 		if err != nil {
 			rep.Errors = append(rep.Errors, RuleError{Rule: r.ID, Error: err.Error()})
 			continue
@@ -91,6 +99,17 @@ func Run(ctx context.Context, e *Env, rules []Rule) *Report {
 		for _, f := range fs {
 			rep.Findings = append(rep.Findings, complete(r, f))
 		}
+	}
+	// Metric rules that could not run are one info finding, not errors:
+	// no guessing without data (spec 200 §4.9).
+	if len(noMetrics) > 0 {
+		rep.Findings = append(rep.Findings, complete(metricsUnavailable, Finding{
+			Message: fmt.Sprintf("%d rule(s) need metrics and did not run", len(noMetrics)),
+			Evidence: []Evidence{
+				untrusted("reason", reason),
+				trusted("rules", "%s", strings.Join(noMetrics, ", ")),
+			},
+		}))
 	}
 	slices.SortStableFunc(rep.Findings, func(a, b Finding) int {
 		return cmp.Or(cmp.Compare(b.Severity, a.Severity), strings.Compare(a.ID, b.ID), strings.Compare(resourceKey(a), resourceKey(b)))

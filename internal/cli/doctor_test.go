@@ -45,8 +45,14 @@ func TestDoctor(t *testing.T) {
 	}
 	code, out, _ = run("doctor", "-f", cfg, "-o", "json")
 	var rep doctor.Report
-	if err := json.Unmarshal([]byte(out), &rep); code != ExitOK || err != nil || len(rep.Findings) != 1 || rep.Findings[0].Severity != doctor.Medium {
+	if err := json.Unmarshal([]byte(out), &rep); code != ExitOK || err != nil || len(rep.Findings) != 2 ||
+		rep.Findings[0].ID != "platform.image-not-pinned" || rep.Findings[0].Severity != doctor.Medium {
 		t.Fatalf("json: %d %v %s", code, err, out)
+	}
+	// Without the monitoring addon, metric rules are one info finding.
+	if f := rep.Findings[1]; f.ID != "platform.metrics-unavailable" || f.Severity != doctor.Info ||
+		!strings.Contains(f.Evidence[0].Text, "monitoring addon is not enabled") {
+		t.Fatalf("metrics: %+v", f)
 	}
 	code, out, _ = run("doctor", "-f", cfg, "-o", "yaml")
 	if err := yaml.Unmarshal([]byte(out), &rep); code != ExitOK || err != nil || rep.Findings[0].ID != "platform.image-not-pinned" {

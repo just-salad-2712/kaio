@@ -56,6 +56,7 @@ func newFake(t *testing.T, docs string) *fakeReader {
 		"v1/PersistentVolumeClaim", "v1/PersistentVolume", "v1/Node",
 		"storage.k8s.io/v1/StorageClass", "storage.k8s.io/v1/VolumeAttachment",
 		"apiregistration.k8s.io/v1/APIService",
+		"monitoring.coreos.com/v1/Prometheus", "monitoring.coreos.com/v1/Alertmanager",
 	} {
 		f.served[k] = true
 	}

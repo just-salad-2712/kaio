@@ -1,0 +1,110 @@
+# Fixtures for the metric-based storage and cost rules; metrics come from
+# the fake querier in metrics_test.go.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: ebs-auto, annotations: {resize.topolvm.io/enabled: "true"}}
+provisioner: ebs.csi.aws.com
+allowVolumeExpansion: true
+parameters: {type: gp3, encrypted: "true"}
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: fixed}
+provisioner: rancher.io/local-path
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: ebs-gp2}
+provisioner: ebs.csi.aws.com
+parameters: {type: gp2, encrypted: "true"}
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: gp3-fast}
+provisioner: ebs.csi.aws.com
+parameters: {type: gp3, iops: "6000", throughput: "250", encrypted: "true"}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: near, namespace: apps, creationTimestamp: "2026-10-01T00:00:00Z", annotations: {resize.topolvm.io/storage_limit: 50Gi}}
+spec: {storageClassName: ebs-auto, resources: {requests: {storage: 10Gi}}}
+status: {phase: Bound, capacity: {storage: 10Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: full-auto, namespace: apps, creationTimestamp: "2026-10-01T00:00:00Z", annotations: {resize.topolvm.io/storage_limit: 50Gi}}
+spec: {storageClassName: ebs-auto, resources: {requests: {storage: 10Gi}}}
+status: {phase: Bound, capacity: {storage: 10Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: full-fixed, namespace: apps, creationTimestamp: "2026-10-01T00:00:00Z"}
+spec: {storageClassName: fixed, resources: {requests: {storage: 5Gi}}}
+status: {phase: Bound, capacity: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: big, namespace: apps, creationTimestamp: "2026-10-01T00:00:00Z"}
+spec: {storageClassName: ebs-auto, resources: {requests: {storage: 100Gi}}}
+status: {phase: Bound, capacity: {storage: 100Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: young, namespace: apps, creationTimestamp: "2026-12-01T00:00:00Z"}
+spec: {storageClassName: ebs-auto, resources: {requests: {storage: 100Gi}}}
+status: {phase: Bound, capacity: {storage: 100Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: ignored, namespace: apps, creationTimestamp: "2026-10-01T00:00:00Z", annotations: {kaio.io/rightsizing: ignore}}
+spec: {storageClassName: ebs-auto, resources: {requests: {storage: 100Gi}}}
+status: {phase: Bound, capacity: {storage: 100Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: sparse, namespace: apps, creationTimestamp: "2026-10-01T00:00:00Z"}
+spec: {storageClassName: ebs-auto, resources: {requests: {storage: 100Gi}}}
+status: {phase: Bound, capacity: {storage: 100Gi}}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: pv-gp2, creationTimestamp: "2026-10-01T00:00:00Z"}
+spec:
+  capacity: {storage: 100Gi}
+  storageClassName: ebs-gp2
+  csi: {driver: ebs.csi.aws.com, volumeHandle: vol-00000000000000002}
+status: {phase: Bound}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: pv-fast, creationTimestamp: "2026-10-01T00:00:00Z"}
+spec:
+  capacity: {storage: 50Gi}
+  storageClassName: gp3-fast
+  csi: {driver: ebs.csi.aws.com, volumeHandle: vol-00000000000000003}
+status: {phase: Bound}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: pv-busy, creationTimestamp: "2026-10-01T00:00:00Z"}
+spec:
+  capacity: {storage: 50Gi}
+  storageClassName: gp3-fast
+  csi: {driver: ebs.csi.aws.com, volumeHandle: vol-00000000000000004}
+status: {phase: Bound}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: pv-orphan, creationTimestamp: "2026-10-01T00:00:00Z"}
+spec: {capacity: {storage: 100Gi}, storageClassName: ebs-auto, persistentVolumeReclaimPolicy: Retain}
+status: {phase: Released, lastPhaseTransitionTime: "2026-12-01T00:00:00Z"}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Prometheus
+metadata: {name: kaio-monitoring-prometheus, namespace: monitoring}
+spec: {replicas: 1}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Alertmanager
+metadata: {name: kaio-monitoring-alertmanager, namespace: monitoring}
+spec: {replicas: 1, storage: {volumeClaimTemplate: {spec: {resources: {requests: {storage: 1Gi}}}}}}

@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,6 +37,7 @@ import (
 	"github.com/just-salad-2712/kaio/internal/helm"
 	"github.com/just-salad-2712/kaio/internal/kube"
 	"github.com/just-salad-2712/kaio/internal/lock"
+	"github.com/just-salad-2712/kaio/internal/prom"
 	"github.com/just-salad-2712/kaio/internal/rbac"
 	storekube "github.com/just-salad-2712/kaio/internal/store/kube"
 	"github.com/just-salad-2712/kaio/pkg/addon"
@@ -76,6 +79,9 @@ type clusterConn struct {
 	// CanApply reports whether the identity may take the apply lock, which
 	// only the applier identity can.
 	CanApply bool
+	// ServiceProxy reaches a Service through the API server service proxy
+	// (spec 200 §4.9); nil when unavailable.
+	ServiceProxy func(svc rbac.MetricsService) prom.Getter
 }
 
 var connect = realConnect
@@ -146,6 +152,22 @@ func realConnect(ctx context.Context, f *clusterFlags, p *v1alpha1.Platform) (*c
 				}
 			}
 		}}
+	conn.ServiceProxy = func(svc rbac.MetricsService) prom.Getter {
+		return func(ctx context.Context, path string, params url.Values) ([]byte, error) {
+			p := map[string]string{}
+			for k, v := range params {
+				p[k] = v[0]
+			}
+			b, err := cs.CoreV1().Services(svc.Namespace).ProxyGet("http", svc.Name, strconv.Itoa(svc.Port), path, p).DoRaw(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("service proxy %s/%s: %w", svc.Namespace, svc.ProxyName(), err)
+			}
+			if len(b) > prom.MaxResponse {
+				return nil, errors.New("response too large")
+			}
+			return b, nil
+		}
+	}
 	fetcher := &artifact.Fetcher{}
 	if dir, err := os.UserCacheDir(); err == nil {
 		fetcher.CacheDir = filepath.Join(dir, "kaio", "charts")
