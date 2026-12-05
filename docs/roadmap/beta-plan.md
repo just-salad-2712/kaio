@@ -18,7 +18,7 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 | M5 | Remaining addons | monitoring, KEDA, Kyverno (+ upstream policies) and wiring; profiles; `mirror list` | 001-AC1, AC3–AC5; 200-AC7, AC11 | ✅ done (also 220-AC5; image digests in the matrix via `make pin-images`) |
 | M5c | Storage | `storage` addon: aws-ebs (IRSA, encryption) / local-path / none, managed StorageClasses, pvc-autoresizer autoscale, rightsizing config (spec 230) | 230-AC1…AC5, AC7…AC9, AC11 | ✅ done except AC5 (csi-hostpath autoscale e2e, follow-up) and AC11 (EKS nightly: needs a maintainer IAM role) |
 | M5b | GitOps render | `delivery.mode: gitops`, `kaio render --format argocd\|manifests`, `--verify-artifacts`, secret scan on output, `E_GITOPS_MODE` (spec 210, ADR-0009); issuers in last sync-wave | 210-AC1…AC8, AC10; 100-AC9 (amended); 220-AC9 | ✅ done except AC4 (+ AC1 schema check) — Argo CD on kind, follow-up; AC10 with M6 doctor |
-| M6 | Doctor | finding model, ≥20 rules (incl. spec 220 `cert-manager.*` + renewal + control-plane cert expiry, spec 230 `storage.*` + rightsizing/cost), `--security`, SARIF, `--fail-on`; eval scenarios E1–E5, E8–E11 | 001-AC7…AC9; 220-AC6, AC7, AC10, AC11; 230-AC6, AC10, AC12…AC15 | ⏳ |
+| M6 | Doctor | finding model, ≥20 rules (incl. spec 220 `cert-manager.*` + renewal + control-plane cert expiry, spec 230 `storage.*` + rightsizing/cost), `--security`, SARIF, `--fail-on`; eval scenarios E1–E5, E8–E11 | 001-AC7…AC9; 220-AC6, AC7, AC10, AC11; 230-AC6, AC10, AC12…AC15 | 🚧 M6a: finding model, rule registry, `kaio doctor` (table/json/yaml/sarif, `--fail-on`, `--security`, `--addon`), 24 cert-manager/keda/kyverno/platform/security rules. Next: storage + metrics rules, control-plane cert, eval scenarios on kind |
 | M7 | Knowledge + MCP | embedded knowledge pack, BM25, local runbooks; MCP stdio tools, envelope, sanitization, audit; E6/E7 | 001-AC11…AC16; 300-AC1…AC10 | ⏳ |
 | M8 | kaio-server | server chart, hardening, leader-elected scans, REST API, MCP HTTP, OIDC/TokenReview auth, headers, rate limits | 500-AC1…AC5, AC8…AC13 | ⏳ |
 | M9 | Web UI | templates + htmx pages (incl. Savings view, spec 230 §4.5), CSP, browser tests (XSS/CSP), accessibility | 500-AC6, AC7, AC14 | ⏳ |
@@ -83,6 +83,11 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 - 2026-12-05 — spec 200 §4.1: cluster facts (`RenderInput.Facts`, read before render with the
   read-only client) and `Noter` plan notes. Spec 230 §4.1/AC8: a foreign `ebs.csi.aws.com`
   CSIDriver makes KAIO skip the driver (plan note) instead of `E_FOREIGN_RELEASE`.
+- 2026-12-05 — M6a: spec 001 §4.3 usage errors exit 64 (2 is reserved for `--fail-on`
+  findings); §4.4 finding `message` and evidence `{source, text, untrusted}`. Spec 200 §4.1:
+  doctor rules live in a rule registry (`internal/doctor`), not on the `Addon` interface;
+  §4.8: reader gains `autoscaling` HPAs, `networking.k8s.io` ingresses/ingressclasses,
+  `apiregistration.k8s.io` apiservices and `policies.kyverno.io` policies.
 
 Post-beta items live in [`backlog-v0.2.md`](backlog-v0.2.md).
 

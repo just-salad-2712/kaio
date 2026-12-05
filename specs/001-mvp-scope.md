@@ -77,11 +77,19 @@ spec:
 | `kaio uninstall --yes` | reverse DAG order, keeps CRDs unless `--purge`; refuses without `--yes` |
 
 All commands: `-o table|json|yaml`; `doctor` also `-o sarif`. Exit codes:
-`0` ok, `1` error, `2` findings ≥ `--fail-on` severity.
+`0` ok, `1` error, `2` findings ≥ `--fail-on` severity, `64` usage error
+(EX_USAGE; *amended 2026-12-05, M6: usage errors exited 2 before, which a CI
+gate could not tell from findings*).
 
 ### 4.4 Doctor
 Finding schema: `id`, `severity` (info|low|medium|high|critical), `addon`,
-`resource` (kind/ns/name), `evidence[]`, `remediation`, `knowledgeRef`.
+`resource` (kind/ns/name), `message`, `evidence[]` (`source`, `text`,
+`untrusted`), `remediation`, `knowledgeRef`. Evidence copied from cluster
+objects (conditions, events, user-defined fields) is `untrusted: true`,
+control characters replaced, at most 1 KiB. Rules that cannot run (e.g. a
+forbidden kind) are reported as warnings; the other rules still run.
+Without `--addon`, all non-security rules run; kinds the cluster does not
+serve yield no findings.
 Initial rules (≥ 20):
 
 | Area | Rule IDs |
@@ -158,8 +166,8 @@ Scenarios on kind under `test/eval/`; each breaks the platform, then asserts
 **Doctor**
 - [ ] AC7: Eval scenarios E1–E5 each produce exactly the expected rule ID with non-empty evidence and remediation.
 - [ ] AC8: `kaio doctor --security -o sarif` produces SARIF 2.1.0 that validates against the schema.
-- [ ] AC9: `kaio doctor --fail-on high` exits 2 when a high finding exists, else 0.
-- [ ] AC9a: On a cluster running the community ingress-nginx controller (detected by IngressClass `spec.controller: k8s.io/ingress-nginx` or controller images from `registry.k8s.io/ingress-nginx/`), `doctor` reports `platform.ingress-nginx-retired` with severity **high**, evidence listing the controller workloads and the number of Ingress objects using that class, and a link to the Gateway API migration runbook. Vendor-maintained NGINX controllers (different controller name/images) are not flagged. *(Added 2026-12-04 by maintainer override of the ADR-0010 scope freeze; the migration assistant itself is v0.3.)*
+- [x] AC9: `kaio doctor --fail-on high` exits 2 when a high finding exists, else 0.
+- [x] AC9a: On a cluster running the community ingress-nginx controller (detected by IngressClass `spec.controller: k8s.io/ingress-nginx` or controller images from `registry.k8s.io/ingress-nginx/`), `doctor` reports `platform.ingress-nginx-retired` with severity **high**, evidence listing the controller workloads and the number of Ingress objects using that class, and a link to the Gateway API migration runbook. Vendor-maintained NGINX controllers (different controller name/images) are not flagged. *(Added 2026-12-04 by maintainer override of the ADR-0010 scope freeze; the migration assistant itself is v0.3.)* *(Fixture test; the runbook ships with M7.)*
 
 **Security**
 - [ ] AC10: Running `status`, `doctor`, `plan` (client-side diff), and `mcp serve` with only `kaio-reader` succeeds; `kaio-reader` has no access to `secrets` and no write verbs (amended, see spec 200 §4.3–4.4).

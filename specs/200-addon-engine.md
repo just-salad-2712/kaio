@@ -55,6 +55,12 @@ type Addon interface {
 
 - `ReadClient` exposes only get/list/watch and **refuses `Secret`** at the
   client layer. Addons never receive a write-capable client.
+- **Doctor rules** *(amended 2026-12-05, M6)*: rules live in a rule registry
+  (`internal/doctor`), one `Rule` per ID with the addon it diagnoses, not as a
+  method of `Addon`: storage, platform and security rules must run on clusters
+  where the addon is not enabled (spec 230 §4.3), and rules share one cached,
+  paginated list per kind per run (§4.10). Rules receive the `ReadClient`
+  only.
 - **Cluster facts:** `RenderInput.Facts` carries read-only observations made
   before render by the caller (today: CSIDrivers not installed by KAIO for the
   platform, spec 230 AC8). Render stays pure: the same config and facts give
@@ -219,11 +225,14 @@ unless noted):
 | core | configmaps — **only in `kaio-system`** (namespaced Role) | get, list, watch | installation record, reports |
 | apps | deployments, daemonsets, statefulsets, replicasets | get, list, watch | readiness, workload rules |
 | events.k8s.io | events | get, list, watch | evidence |
+| autoscaling | horizontalpodautoscalers | get, list, watch | `keda.hpa-conflict` |
+| networking.k8s.io | ingresses, ingressclasses | get, list, watch | `platform.ingress-nginx-retired` |
+| apiregistration.k8s.io | apiservices | get, list, watch | `keda.metrics-apiserver-unavailable` |
 | rbac.authorization.k8s.io | roles, rolebindings, clusterroles, clusterrolebindings | get, list, watch | `--security` rules |
 | storage.k8s.io | storageclasses, volumeattachments, csidrivers, csinodes | get, list, watch | storage rules |
 | apiextensions.k8s.io | customresourcedefinitions | get, list, watch | compat, foreign-release detection |
 | admissionregistration.k8s.io | validating/mutatingwebhookconfigurations | get, list, watch | webhook rules |
-| addon CRD groups | cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, keda.sh, kyverno.io, wgpolicyk8s.io, snapshot.storage.k8s.io | get, list, watch | addon status, PolicyReports |
+| addon CRD groups | cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, keda.sh, kyverno.io, policies.kyverno.io, wgpolicyk8s.io, snapshot.storage.k8s.io | get, list, watch | addon status, PolicyReports |
 | core | services/proxy — **`resourceNames`: the one Prometheus Service** | get | CLI metrics access (§4.9) |
 | authorization.k8s.io | selfsubjectaccessreviews | create | permission checks (no cluster change) |
 

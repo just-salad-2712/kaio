@@ -16,7 +16,11 @@ import (
 const (
 	ExitOK    = 0
 	ExitError = 1
-	ExitUsage = 2
+	// ExitFindings: kaio doctor found problems at or above --fail-on.
+	ExitFindings = 2
+	// ExitUsage (EX_USAGE of sysexits.h) is distinct from ExitFindings so
+	// CI can tell a gate failure from a wrong invocation.
+	ExitUsage = 64
 )
 
 // usageError marks errors caused by invalid invocation (unknown flag,
@@ -55,7 +59,7 @@ declarative kaio.yaml, with read-only diagnostics and an AI-safe MCP server.`,
 	})
 
 	root.AddCommand(newVersionCommand(), newInitCommand(), newValidateCommand(), newRBACCommand(),
-		newPlanCommand(), newApplyCommand(), newStatusCommand(), newUninstallCommand(), newMirrorCommand(), newRenderCommand())
+		newPlanCommand(), newApplyCommand(), newStatusCommand(), newUninstallCommand(), newMirrorCommand(), newRenderCommand(), newDoctorCommand())
 	return root
 }
 
@@ -72,6 +76,9 @@ func Execute(args []string, out, errOut io.Writer) int {
 	if errors.As(err, &coded) && coded.Hint != "" {
 		fmt.Fprintf(errOut, "Hint: %s\n", coded.Hint)
 	}
+	if errors.Is(err, errFindings) {
+		return ExitFindings
+	}
 	var ue usageError
 	if errors.As(err, &ue) {
 		fmt.Fprintf(errOut, "Run '%s --help' for usage.\n", cmd.CommandPath())
@@ -81,7 +88,7 @@ func Execute(args []string, out, errOut io.Writer) int {
 }
 
 // usageArgs wraps a positional-argument validator so its failures are
-// reported as usage errors (exit code 2).
+// reported as usage errors (ExitUsage).
 func usageArgs(fn cobra.PositionalArgs) cobra.PositionalArgs {
 	return func(cmd *cobra.Command, args []string) error {
 		if err := fn(cmd, args); err != nil {

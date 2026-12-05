@@ -10,6 +10,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -32,6 +33,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -376,7 +378,7 @@ func TestLifecycle(t *testing.T) {
 	})
 
 	step("uninstall removes addons and wiring, keeps CRDs (001-AC6)", func(t *testing.T) {
-		if code, _, _ := e.kaio("uninstall", "-f", v2); code != 2 {
+		if code, _, _ := e.kaio("uninstall", "-f", v2); code != 64 {
 			t.Fatalf("uninstall without --yes: exit %d", code)
 		}
 		e.mustKaio("uninstall", "-f", v2, "--yes")
@@ -413,7 +415,7 @@ func (e *env) readerKubeconfig(t *testing.T) string {
 			RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: rbac.ReaderName}},
 	)
 	for _, o := range objs {
-		if err := e.c.Create(ctx, o); err != nil {
+		if err := e.c.Create(ctx, o); err != nil && !apierrors.IsAlreadyExists(err) {
 			t.Fatalf("create %T %s: %v", o, o.GetName(), err)
 		}
 	}
@@ -560,6 +562,28 @@ func TestAllAddons(t *testing.T) {
 						t.Errorf("%s/%s container %s runs %s", ns, p.Name, c.Name, c.Image)
 					}
 				}
+			}
+		}
+	})
+
+	step("doctor runs every rule with the reader identity (001-AC10 partial)", func(t *testing.T) {
+		code, out, stderr := e.kaio("doctor", "-f", on, "--security", "-o", "json", "--kubeconfig", e.readerKubeconfig(t))
+		var rep struct {
+			Findings []struct{ ID, Severity string }
+			Errors   []struct{ Rule, Error string }
+			Rules    []string
+		}
+		if err := json.Unmarshal([]byte(out), &rep); code != 0 || err != nil {
+			t.Fatalf("doctor: exit %d, %v\n%s\n%s", code, err, out, stderr)
+		}
+		if len(rep.Errors) > 0 || len(rep.Rules) < 20 {
+			t.Fatalf("rules %d, errors %v", len(rep.Rules), rep.Errors)
+		}
+		for _, f := range rep.Findings {
+			t.Logf("finding %s %s", f.Severity, f.ID)
+			switch f.ID {
+			case "platform.image-not-pinned", "cert-manager.webhook-unavailable", "keda.metrics-apiserver-unavailable", "platform.version-incompatible":
+				t.Errorf("healthy platform reports %s", f.ID)
 			}
 		}
 	})
