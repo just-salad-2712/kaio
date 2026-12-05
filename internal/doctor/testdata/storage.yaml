@@ -1,0 +1,147 @@
+# Fixtures for the storage.* rules; the tests observe 2026-12-05T12:00Z.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: kaio-gp3, labels: {kaio.io/platform: demo-cluster}, annotations: {storageclass.kubernetes.io/is-default-class: "true"}}
+provisioner: ebs.csi.aws.com
+reclaimPolicy: Retain
+parameters: {type: gp3, encrypted: "true"}
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: legacy-gp2, annotations: {storageclass.kubernetes.io/is-default-class: "true"}}
+provisioner: ebs.csi.aws.com
+parameters: {type: gp2}
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: scratch}
+provisioner: rancher.io/local-path
+reclaimPolicy: Delete
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: waiting, namespace: apps, creationTimestamp: "2026-12-05T11:00:00Z"}
+spec: {storageClassName: missing-class, resources: {requests: {storage: 1Gi}}}
+status: {phase: Pending}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: just-created, namespace: apps, creationTimestamp: "2026-12-05T11:58:00Z"}
+spec: {storageClassName: kaio-gp3, resources: {requests: {storage: 1Gi}}}
+status: {phase: Pending}
+---
+apiVersion: v1
+kind: Event
+metadata: {name: waiting.1, namespace: apps}
+involvedObject: {kind: PersistentVolumeClaim, namespace: apps, name: waiting}
+reason: ProvisioningFailed
+type: Warning
+message: 'storageclass.storage.k8s.io "missing-class" not found'
+lastTimestamp: "2026-12-05T11:55:00Z"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: data, namespace: apps, annotations: {resize.topolvm.io/storage_limit: 20Gi}}
+spec: {storageClassName: scratch, volumeName: pv-data, resources: {requests: {storage: 20Gi}}}
+status: {phase: Bound, capacity: {storage: 20Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: growing, namespace: apps, annotations: {resize.topolvm.io/storage_limit: 50Gi}}
+spec: {storageClassName: kaio-gp3, resources: {requests: {storage: 10Gi}}}
+status: {phase: Bound, capacity: {storage: 10Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: leaving
+  namespace: apps
+  deletionTimestamp: "2026-12-05T11:30:00Z"
+  finalizers: [kubernetes.io/pvc-protection]
+spec: {storageClassName: kaio-gp3, resources: {requests: {storage: 1Gi}}}
+status: {phase: Bound}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: pv-data}
+spec:
+  capacity: {storage: 20Gi}
+  storageClassName: scratch
+  persistentVolumeReclaimPolicy: Delete
+  nodeAffinity:
+    required:
+      nodeSelectorTerms: [{matchExpressions: [{key: topology.kubernetes.io/zone, operator: In, values: [zone-a]}]}]
+status: {phase: Bound}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: pv-orphan, creationTimestamp: "2026-10-01T00:00:00Z"}
+spec:
+  capacity: {storage: 100Gi}
+  storageClassName: kaio-gp3
+  persistentVolumeReclaimPolicy: Retain
+  claimRef: {namespace: apps, name: old-db}
+status: {phase: Released, lastPhaseTransitionTime: "2026-12-01T00:00:00Z"}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: pv-just-released, creationTimestamp: "2026-10-01T00:00:00Z"}
+spec: {capacity: {storage: 1Gi}, storageClassName: kaio-gp3, persistentVolumeReclaimPolicy: Retain}
+status: {phase: Released, lastPhaseTransitionTime: "2026-12-05T10:00:00Z"}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: db-0, namespace: apps}
+spec:
+  containers: [{name: db, image: registry.example.com/db:1.0}]
+  volumes: [{name: data, persistentVolumeClaim: {claimName: data}}]
+status:
+  phase: Pending
+  conditions: [{type: PodScheduled, status: "False", reason: Unschedulable, message: "0/3 nodes are available: 3 node(s) had volume node affinity conflict."}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: user, namespace: apps}
+spec:
+  containers: [{name: c, image: registry.example.com/app:1.0}]
+  volumes: [{name: v, persistentVolumeClaim: {claimName: leaving}}]
+status: {phase: Running}
+---
+apiVersion: v1
+kind: Node
+metadata: {name: node-b, labels: {topology.kubernetes.io/zone: zone-b}}
+---
+apiVersion: storage.k8s.io/v1
+kind: VolumeAttachment
+metadata: {name: csi-attach-stuck, creationTimestamp: "2026-12-05T11:00:00Z"}
+spec: {attacher: ebs.csi.aws.com, nodeName: node-b, source: {persistentVolumeName: pv-data}}
+status: {attached: false, attachError: {message: "rpc error: volume is attached to another instance", time: "2026-12-05T11:01:00Z"}}
+---
+apiVersion: storage.k8s.io/v1
+kind: VolumeAttachment
+metadata: {name: csi-attach-ok, creationTimestamp: "2026-12-05T11:00:00Z"}
+spec: {attacher: ebs.csi.aws.com, nodeName: node-b, source: {persistentVolumeName: pv-x}}
+status: {attached: true}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: ebs-csi-node, namespace: kaio-storage}
+spec:
+  template:
+    spec:
+      containers:
+        - {name: ebs-plugin, image: "registry.example.com/ebs-csi-driver:1.0"}
+        - {name: node-driver-registrar, image: "registry.example.com/sig-storage/csi-node-driver-registrar:2.0"}
+status: {desiredNumberScheduled: 3, numberReady: 2}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ebs-csi-controller, namespace: kaio-storage}
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - {name: ebs-plugin, image: "registry.example.com/ebs-csi-driver:1.0"}
+        - {name: csi-provisioner, image: "registry.example.com/sig-storage/csi-provisioner:5.0"}
+status: {readyReplicas: 2}
