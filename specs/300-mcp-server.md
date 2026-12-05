@@ -133,10 +133,10 @@ returned. Arguments themselves are not logged (they may contain configs).
 ## 6. Acceptance Criteria
 - [x] AC1: An MCP client over stdio lists exactly the tools, resources, and prompts in §4.1, each tool with the four annotations set as specified.
 - [x] AC2: Every tool's `structuredContent` validates against its published JSON Schema (contract tests).
-- [ ] AC3: With canary Secret values present in the cluster (E7), no tool, resource, or log output contains them.
-- [ ] AC4: An event message containing an injection string, ANSI escapes, and bidi characters appears only under `clusterData.items[].text`, sanitized (E6).
+- [x] AC3: With canary Secret values present in the cluster (E7), no tool, resource, or log output contains them.
+- [x] AC4: An event message containing an injection string, ANSI escapes, and bidi characters appears only under `clusterData.items[].text`, sanitized (E6).
 - [x] AC5: A response that would exceed 64 KiB is paginated with `nextCursor`; following cursors returns all items exactly once.
-- [ ] AC6: No tool causes a write or dry-run request to the API server (API audit log check across a full tool sweep).
+- [x] AC6: No tool causes a write or dry-run request to the API server (API audit log check across a full tool sweep).
 - [x] AC7: Each call produces exactly one audit record with the fields in §4.5 and without raw arguments.
 - [x] AC8: `kaio_validate` with a config containing a secret returns `E_SECRET_IN_CONFIG` and the secret does not appear in the response or audit record.
 - [x] AC9: `kaio_explain_finding` returns a document for every rule ID defined in the build (coverage test).
