@@ -9,6 +9,7 @@ import (
 	"os/user"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
@@ -44,6 +45,7 @@ func newMCPServeCommand() *cobra.Command {
 		f        clusterFlags
 		dirs     []string
 		auditLog string
+		at       string
 	)
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -64,6 +66,14 @@ The cluster is contacted on the first call that needs it.`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			errOut := cmd.ErrOrStderr()
+			clock := now
+			if at != "" {
+				t, err := time.Parse(time.RFC3339, at)
+				if err != nil {
+					return usageError{err: fmt.Errorf("invalid --assume-time: %w", err)}
+				}
+				clock = func() time.Time { return t }
+			}
 			r := config.LoadFile(f.file, config.Options{AllowExternalPaths: f.allowExternal})
 			if !r.OK() {
 				return reportInvalid(errOut, r, f.file)
@@ -78,7 +88,7 @@ The cluster is contacted on the first call that needs it.`,
 				return err
 			}
 			defer func() { _ = closeSink() }()
-			b := &mcpBackend{flags: &f, cfg: r, warn: errOut}
+			b := &mcpBackend{flags: &f, cfg: r, warn: errOut, now: clock}
 			srv, err := mcpserver.New(mcpserver.Options{
 				Backend: b, Knowledge: kb, Audit: sink, Actor: osUser(), Transport: "stdio",
 				Version: buildinfo.Get().Version, Warn: errOut,
@@ -95,6 +105,9 @@ The cluster is contacted on the first call that needs it.`,
 	f.add(cmd, false)
 	cmd.Flags().StringArrayVar(&dirs, "knowledge-dir", nil, "directory of local Markdown runbooks to index (repeatable; never uploaded, never written)")
 	cmd.Flags().StringVar(&auditLog, "audit-log", "", "append audit records to this file (default: spec.audit file, else stderr)")
+	// Like doctor's: e2e scenarios judge time-based rules without waiting.
+	cmd.Flags().StringVar(&at, "assume-time", "", "evaluate time-based doctor rules as of this RFC 3339 time (testing)")
+	_ = cmd.Flags().MarkHidden("assume-time")
 	return cmd
 }
 
@@ -130,6 +143,7 @@ type mcpBackend struct {
 	flags *clusterFlags
 	cfg   *config.Result
 	warn  io.Writer
+	now   func() time.Time
 
 	mu   sync.Mutex
 	sess *session
@@ -217,7 +231,7 @@ func (b *mcpBackend) Doctor(ctx context.Context, opts doctor.Options) (*doctor.R
 	if err != nil {
 		return nil, err
 	}
-	return runDoctor(ctx, s, now(), doctor.Select(doctor.Builtin(), opts))
+	return runDoctor(ctx, s, b.now(), doctor.Select(doctor.Builtin(), opts))
 }
 
 func (b *mcpBackend) Plan(ctx context.Context) (*mcpserver.PlanSummary, error) {

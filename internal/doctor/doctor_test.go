@@ -380,7 +380,7 @@ func TestUntrustedEvidence(t *testing.T) {
 
 func TestSanitize(t *testing.T) {
 	t.Parallel()
-	if got := Sanitize("a\x1b[31mb\u202ec\nd"); got != "a\ufffd[31mb\ufffdc\nd" {
+	if got := Sanitize("a\x1b[31mb\u202ec\nd"); got != "abc\nd" {
 		t.Errorf("got %q", got)
 	}
 	if got := Sanitize(strings.Repeat("x", 5000)); len(got) > maxEvidence+8 {

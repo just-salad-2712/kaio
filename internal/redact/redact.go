@@ -1,10 +1,18 @@
-// Package redact finds and removes secret material from text: the value
+// Package redact finds and removes secret material from text, and cleans
+// text copied from the cluster before KAIO shows it. Secret rules: the value
 // rules of spec 100 §4.5 (modeled on the gitleaks default rule set), used
 // to refuse configs and rendered output, plus the response rules of spec
 // 300 §4.3 (bearer tokens, kubeconfig blobs, long base64 blobs).
 package redact
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
+)
 
 // Rule is one pattern of secret material.
 type Rule struct {
@@ -17,6 +25,9 @@ type Rule struct {
 	// Whole makes String replace the whole input: the match only shows
 	// that the text is a credential document.
 	Whole bool
+	// KeepLead, when set, is how the secret itself starts: a match that
+	// starts otherwise begins with a boundary character, which is kept.
+	KeepLead string
 }
 
 // Rules detect secret values (spec 100 §4.5); a match refuses a config or
@@ -29,7 +40,7 @@ var Rules = []Rule{
 	{ID: "gitlab-token", Desc: "a GitLab token", Re: regexp.MustCompile(`\bglpat-[0-9A-Za-z_-]{20}\b`)},
 	{ID: "slack-token", Desc: "a Slack token", Re: regexp.MustCompile(`\bxox[abposr]-[0-9A-Za-z-]{10,}`)},
 	{ID: "slack-webhook", Desc: "a Slack webhook URL", Re: regexp.MustCompile(`(?:^|[^0-9A-Za-z.-])hooks\.slack\.com/(?:services|workflows)/[A-Za-z0-9+/]{43,}`),
-		Span: regexp.MustCompile(`hooks\.slack\.com/(?:services|workflows)/[A-Za-z0-9+/]{43,}`)},
+		KeepLead: "hooks."},
 	{ID: "gcp-api-key", Desc: "a Google API key", Re: regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`)},
 	{ID: "gcp-service-account", Desc: "a GCP service account key", Re: regexp.MustCompile(`"type"\s*:\s*"service_account"`), Whole: true},
 	{ID: "stripe-key", Desc: "a Stripe key", Re: regexp.MustCompile(`\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{24,}\b`)},
@@ -78,7 +89,12 @@ func String(s string) (string, bool) {
 			if span == nil {
 				span = r.Re
 			}
-			s = span.ReplaceAllLiteralString(s, mark)
+			s = span.ReplaceAllStringFunc(s, func(m string) string {
+				if r.KeepLead != "" && !strings.HasPrefix(m, r.KeepLead) {
+					return m[:1] + mark
+				}
+				return mark
+			})
 		}
 	}
 	return s, changed
@@ -88,4 +104,43 @@ func String(s string) (string, bool) {
 func Contains(s string) bool {
 	_, changed := String(s)
 	return changed
+}
+
+// ansiEscape matches CSI and OSC terminal escape sequences.
+var ansiEscape = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[@-_]`)
+
+// Clean prepares untrusted text (spec 300 §4.3, spec 001 AC12): ANSI
+// escapes removed, NFKC-normalized, control (except newline and tab),
+// zero-width, bidi and line/paragraph separator characters removed,
+// secrets redacted, and truncated to maxBytes on a rune boundary.
+// Normalizing before redacting catches secrets spelled with compatibility
+// characters (e.g. full-width letters).
+func Clean(s string, maxBytes int) string {
+	s = strings.ToValidUTF8(s, "\uFFFD")
+	s = ansiEscape.ReplaceAllString(s, "")
+	s = norm.NFKC.String(s)
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\t':
+			return r
+		case unicode.IsControl(r), unicode.Is(unicode.Cf, r), unicode.Is(unicode.Zl, r), unicode.Is(unicode.Zp, r):
+			return -1
+		}
+		return r
+	}, s)
+	s, _ = String(s)
+	return Truncate(s, maxBytes)
+}
+
+// Truncate cuts s to at most n bytes on a rune boundary, marking the cut.
+func Truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	const mark = "\u2026[truncated]"
+	cut := max(n-len(mark), 0)
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + mark
 }

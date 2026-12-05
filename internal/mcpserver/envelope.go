@@ -3,12 +3,6 @@ package mcpserver
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
-	"strings"
-	"unicode"
-	"unicode/utf8"
-
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/just-salad-2712/kaio/internal/redact"
 )
@@ -70,43 +64,11 @@ func envelope[T any](data T, items []Item) Envelope[T] {
 	}
 }
 
-// ansiEscape matches CSI and OSC terminal escape sequences.
-var ansiEscape = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[@-_]`)
+// Untrusted cleans text copied from the cluster (spec 300 §4.3); see
+// redact.Clean.
+func Untrusted(s string) string { return redact.Clean(s, MaxItemBytes) }
 
-// Untrusted cleans text copied from the cluster (spec 300 §4.3): ANSI
-// escapes removed, NFKC-normalized, control (except newline and tab),
-// zero-width and bidi characters removed, secrets redacted, and truncated
-// to MaxItemBytes. Normalizing before redacting catches secrets spelled
-// with compatibility characters (e.g. full-width letters).
-func Untrusted(s string) string {
-	s = strings.ToValidUTF8(s, "�")
-	s = ansiEscape.ReplaceAllString(s, "")
-	s = norm.NFKC.String(s)
-	s = strings.Map(func(r rune) rune {
-		switch {
-		case r == '\n' || r == '\t':
-			return r
-		case unicode.IsControl(r), unicode.Is(unicode.Cf, r), unicode.Is(unicode.Zl, r), unicode.Is(unicode.Zp, r):
-			return -1
-		}
-		return r
-	}, s)
-	s, _ = redact.String(s)
-	return truncate(s, MaxItemBytes)
-}
-
-// truncate cuts s to at most n bytes on a rune boundary, marking the cut.
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	const mark = "…[truncated]"
-	cut := n - len(mark)
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut] + mark
-}
+func truncate(s string, n int) string { return redact.Truncate(s, n) }
 
 // redactTree replaces secrets in every string of v (a value decoded from
 // JSON) and returns the result.

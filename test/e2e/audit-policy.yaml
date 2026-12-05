@@ -1,0 +1,10 @@
+# API server audit policy for e2e: log the requests of the read-only
+# identity (kaio-e2e-reader) so the MCP sweep can prove it never writes
+# (spec 300 AC6). Metadata level: no request or response bodies.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]
+rules:
+  - level: Metadata
+    users: ["system:serviceaccount:kaio-system:kaio-e2e-reader"]
+  - level: None

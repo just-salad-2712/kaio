@@ -6,7 +6,8 @@ package doctor
 import (
 	"fmt"
 	"strings"
-	"unicode"
+
+	"github.com/just-salad-2712/kaio/internal/redact"
 )
 
 // Severity orders findings; the zero value is invalid.
@@ -114,24 +115,7 @@ func untrusted(source, text string) Evidence {
 	return Evidence{Source: source, Text: Sanitize(text), Untrusted: true}
 }
 
-// Sanitize replaces control and invisible format characters (except
-// newline and tab) and truncates text to maxEvidence bytes on a rune
-// boundary.
-func Sanitize(text string) string {
-	var b strings.Builder
-	for _, r := range text {
-		if b.Len() >= maxEvidence {
-			b.WriteString("…")
-			break
-		}
-		switch {
-		case r == '\n' || r == '\t':
-			b.WriteRune(r)
-		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
-			b.WriteRune('�')
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
+// Sanitize cleans text for display (redact.Clean): escapes, control,
+// invisible and bidi characters removed, secrets redacted, at most
+// maxEvidence bytes.
+func Sanitize(text string) string { return redact.Clean(text, maxEvidence) }

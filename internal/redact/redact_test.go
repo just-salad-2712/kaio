@@ -22,6 +22,8 @@ func TestString(t *testing.T) {
 		{"base64 blob", "data " + strings.Repeat("QUJD", 70), "data [REDACTED:base64-blob]"},
 		{"service account", `{"type": "service_account", "x": 1}`, "[REDACTED:gcp-service-account]"},
 		{"github", "use " + fake("gh"+"p_", 36), "use [REDACTED:github-token]"},
+		{"slack webhook", "post to https://hooks.slack" + ".com/services/" + fake("T0", 44), "post to https://[REDACTED:slack-webhook]"},
+		{"slack webhook at start", "hooks.slack" + ".com/services/" + fake("T0", 44), "[REDACTED:slack-webhook]"},
 	} {
 		got, changed := String(tc.in)
 		if !changed || got != tc.want {

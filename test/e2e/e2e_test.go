@@ -619,6 +619,11 @@ func TestAllAddons(t *testing.T) {
 		e.evalScenarios(t, on, kubeconfig)
 	})
 
+	step("MCP over stdio as the reader: E6, E7, every tool, no writes (300-AC3, AC4, AC6; 001-AC10–AC14)", func(t *testing.T) {
+		kubeconfig := e.readerKubeconfig(t, rbac.MetricsService{Namespace: "monitoring", Name: "prometheus-operated", Port: 9090})
+		e.mcpScenarios(t, on, kubeconfig)
+	})
+
 	step("KEDA and Kyverno webhooks use their own CA, not the unreachable defaultIssuer (220-AC5)", func(t *testing.T) {
 		ctx := context.Background()
 		for _, ns := range []string{"keda", "kyverno"} {
