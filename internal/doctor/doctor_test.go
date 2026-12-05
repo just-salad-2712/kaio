@@ -261,7 +261,7 @@ func TestRules(t *testing.T) {
 		{"gitops.argocd-app-health-disabled", "gitops.yaml", gitops("elsewhere"), nil},
 		{"gitops.argocd-app-health-disabled", "gitops.yaml", nil, nil},
 		{"storage.pvc-pending", "storage.yaml", nil, []string{"high PersistentVolumeClaim/apps/waiting"}},
-		{"storage.volume-node-affinity-conflict", "storage.yaml", nil, []string{"high Pod/apps/db-0"}},
+		{"storage.volume-node-affinity-conflict", "storage.yaml", nil, []string{"high Pod/apps/db-0", "high Pod/apps/db-1"}},
 		{"storage.pv-released-orphan", "storage.yaml", nil, []string{"low PersistentVolume/pv-orphan"}},
 		{"storage.pvc-stuck-terminating", "storage.yaml", nil, []string{"medium PersistentVolumeClaim/apps/leaving"}},
 		{"storage.volumeattachment-stuck", "storage.yaml", nil, []string{"high VolumeAttachment/csi-attach-stuck"}},
