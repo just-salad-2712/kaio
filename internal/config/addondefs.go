@@ -181,6 +181,9 @@ func monitoringTyped(p *v1alpha1.Platform) []controlled {
 	m := p.Spec.Addons.Monitoring
 	// Always owned: the license policy (ADR-0014) relies on the typed field.
 	out := []controlled{{"spec.addons.monitoring.grafana.enabled", "grafana.enabled", grafanaEnabled(p)}}
+	if g := m.Grafana; g != nil && g.AdminSecretRef != nil {
+		out = append(out, controlled{"spec.addons.monitoring.grafana.adminSecretRef", "grafana.admin.existingSecret", g.AdminSecretRef.Name})
+	}
 	if m.Retention != "" {
 		out = append(out, controlled{"spec.addons.monitoring.retention", "prometheus.prometheusSpec.retention", m.Retention})
 	}

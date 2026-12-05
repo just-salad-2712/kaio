@@ -160,6 +160,11 @@ type MonitoringAddon struct {
 type GrafanaSpec struct {
 	// Enabled deploys Grafana (default true).
 	Enabled *bool `json:"enabled,omitempty"`
+	// AdminSecretRef names an existing Secret (keys admin-user,
+	// admin-password) in the monitoring namespace. Without it the chart
+	// generates a password, which `kaio render` refuses to write to Git
+	// (spec 210 §4.5).
+	AdminSecretRef *ObjectRef `json:"adminSecretRef,omitempty"`
 }
 
 // StorageSpec configures persistent storage.

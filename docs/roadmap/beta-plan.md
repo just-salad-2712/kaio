@@ -16,8 +16,8 @@ before merge · no code without an accepted spec (all beta specs are accepted).
 | M3 | Engine core | ADR-0012 (Helm v4, k8s libs v0.37 lockstep); addon interface, registry + DAG, `ReadClient` (Secret-refusing), compat matrix loader + digest verification + `license` allowlist (ADR-0011/0014), installation record, Lease lock, audit sink | 200-AC1…AC5, AC9, AC10, AC14 | ✅ done (AC4 with M4 Render; also AC17, AC20 engine check) |
 | M4 | Walking skeleton | Helm SDK executor, `plan` (client + server diff), `apply`, `status`, `uninstall` with **cert-manager** + managed ClusterIssuers; kind e2e job in CI | 001-AC1(partial), AC2, AC6; 200-AC6, AC8, AC12, AC13, AC15, AC16; 220-AC1 (render), AC4, AC5, AC8 | ✅ done (kind e2e `test/e2e`; 001-AC1 completes with all 4 addons in M5; 220-AC5 needs KEDA/Kyverno webhook wiring → M5) |
 | M5 | Remaining addons | monitoring, KEDA, Kyverno (+ upstream policies) and wiring; profiles; `mirror list` | 001-AC1, AC3–AC5; 200-AC7, AC11 | ✅ done (also 220-AC5; image digests in the matrix via `make pin-images`) |
-| M5c | Storage | `storage` addon: aws-ebs (IRSA, encryption) / local-path / none, managed StorageClasses, pvc-autoresizer autoscale, rightsizing config (spec 230) | 230-AC1…AC5, AC7…AC9, AC11 | ⏳ |
-| M5b | GitOps render | `delivery.mode: gitops`, `kaio render --format argocd\|manifests`, `--verify-artifacts`, secret scan on output, `E_GITOPS_MODE` (spec 210, ADR-0009); issuers in last sync-wave | 210-AC1…AC8, AC10; 100-AC9 (amended); 220-AC9 | ⏳ |
+| M5c | Storage | `storage` addon: aws-ebs (IRSA, encryption) / local-path / none, managed StorageClasses, pvc-autoresizer autoscale, rightsizing config (spec 230) | 230-AC1…AC5, AC7…AC9, AC11 | ✅ done except AC5 (csi-hostpath autoscale e2e, follow-up) and AC11 (EKS nightly: needs a maintainer IAM role) |
+| M5b | GitOps render | `delivery.mode: gitops`, `kaio render --format argocd\|manifests`, `--verify-artifacts`, secret scan on output, `E_GITOPS_MODE` (spec 210, ADR-0009); issuers in last sync-wave | 210-AC1…AC8, AC10; 100-AC9 (amended); 220-AC9 | ✅ done except AC4 (+ AC1 schema check) — Argo CD on kind, follow-up; AC10 with M6 doctor |
 | M6 | Doctor | finding model, ≥20 rules (incl. spec 220 `cert-manager.*` + renewal + control-plane cert expiry, spec 230 `storage.*` + rightsizing/cost), `--security`, SARIF, `--fail-on`; eval scenarios E1–E5, E8–E11 | 001-AC7…AC9; 220-AC6, AC7, AC10, AC11; 230-AC6, AC10, AC12…AC15 | ⏳ |
 | M7 | Knowledge + MCP | embedded knowledge pack, BM25, local runbooks; MCP stdio tools, envelope, sanitization, audit; E6/E7 | 001-AC11…AC16; 300-AC1…AC10 | ⏳ |
 | M8 | kaio-server | server chart, hardening, leader-elected scans, REST API, MCP HTTP, OIDC/TokenReview auth, headers, rate limits | 500-AC1…AC5, AC8…AC13 | ⏳ |
@@ -74,6 +74,12 @@ before merge · no code without an accepted spec (all beta specs are accepted).
   policy deferred. Spec 200 §4.2: MVP order `cert-manager, keda, kyverno, storage,
   monitoring` and early wiring (`EarlyWirer`); §4.6: embedded charts (ADR-0015) and no
   `helm test` hooks. Spec 100 §4.2: storage typed fields and formats.
+- 2026-12-05 — M5b: spec 210 §4.3 — Argo CD Applications use directory sources of the
+  rendered, pinned manifests (one directory per release, wave = layer × 10 + release index,
+  early wiring next, wiring 90); config hash in `kaio-render.txt`; offline by default;
+  `uninstall` also refuses `E_GITOPS_MODE`; generated Secrets detected by double render,
+  `monitoring.grafana.adminSecretRef` (spec 100 §4.2) for Grafana. 210-AC4 (Argo CD on kind)
+  follows separately; AC9 is M10; AC10 is M6.
 - 2026-12-05 — spec 200 §4.1: cluster facts (`RenderInput.Facts`, read before render with the
   read-only client) and `Noter` plan notes. Spec 230 §4.1/AC8: a foreign `ebs.csi.aws.com`
   CSIDriver makes KAIO skip the driver (plan note) instead of `E_FOREIGN_RELEASE`.

@@ -113,6 +113,7 @@ Addon-specific typed fields (v1alpha1):
 | `monitoring` | `retention` | duration string (`15d`, `48h`) |
 | `monitoring` | `storage.size`, `storage.storageClassName` | quantity, string |
 | `monitoring` | `grafana.enabled` | bool (default `true`; ADR-0014) |
+| `monitoring` | `grafana.adminSecretRef.name` | existing Secret (keys `admin-user`, `admin-password`); required for `kaio render` with Grafana (spec 210 §4.5) |
 | `kyverno` | `podSecurity.level` | `baseline` \| `restricted` \| `none` |
 | `kyverno` | `podSecurity.mode` | `Audit` \| `Enforce` |
 | `storage` | `provider`, `awsEBS`, `classes`, `autoscale`, `rightsizing` | spec 230 §4.1, §4.2, §4.5; formats `awsRoleARN`, `awsKMSKey`, `csiName`, `percent`, `decimal`, `currency` |
@@ -128,6 +129,7 @@ Helm keys controlled by typed fields (the §4.4 conflict rule applies to them):
 | `monitoring.storage.size` | `prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage` |
 | `monitoring.storage.storageClassName` | `prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName` |
 | `monitoring.grafana.enabled` | `grafana.enabled` (always set, default `true`) |
+| `monitoring.grafana.adminSecretRef.name` | `grafana.admin.existingSecret` |
 | `kyverno.podSecurity.level` | `policies.podSecurityStandard` (kyverno-policies) — not set when `none` |
 | `kyverno.podSecurity.mode` | `policies.validationFailureAction` (kyverno-policies) — not set when level is `none` |
 

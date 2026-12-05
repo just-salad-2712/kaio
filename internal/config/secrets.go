@@ -96,3 +96,11 @@ func scanSecrets(n *yaml.Node, path string, refPaths map[string]bool) Diagnostic
 	walk(n, path, "")
 	return ds
 }
+
+// MatchSecret reports whether s contains secret material by the spec 100
+// value rules, and which rule matched (its description, never the value).
+// Used on rendered GitOps output (spec 210 §4.5).
+func MatchSecret(s string) (rule string, ok bool) {
+	r, ok := matchSecretValue(s)
+	return r.desc, ok
+}

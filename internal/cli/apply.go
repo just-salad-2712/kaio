@@ -37,6 +37,7 @@ refused (E_PLAN_STALE). Every step is written to the audit sink.`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
+			f.writes = true
 			s, err := open(ctx, &f, cmd.ErrOrStderr())
 			if err != nil {
 				return err
