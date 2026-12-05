@@ -183,14 +183,14 @@ flag (doctor only reads, so evaluating at another time changes nothing):
 - [x] AC9a: On a cluster running the community ingress-nginx controller (detected by IngressClass `spec.controller: k8s.io/ingress-nginx` or controller images from `registry.k8s.io/ingress-nginx/`), `doctor` reports `platform.ingress-nginx-retired` with severity **high**, evidence listing the controller workloads and the number of Ingress objects using that class, and a link to the Gateway API migration runbook. Vendor-maintained NGINX controllers (different controller name/images) are not flagged. *(Added 2026-12-04 by maintainer override of the ADR-0010 scope freeze; the migration assistant itself is v0.3.)* *(Fixture test; the runbook ships with M7.)*
 
 **Security**
-- [ ] AC10: Running `status`, `doctor`, `plan` (client-side diff), and `mcp serve` with only `kaio-reader` succeeds; `kaio-reader` has no access to `secrets` and no write verbs (amended, see spec 200 §4.3–4.4).
-- [ ] AC11 (E7): No CLI output, log line, audit record, or MCP response contains a Secret value or token (verified by injecting canary values and grepping all outputs).
-- [ ] AC12 (E6): Prompt-injection text from cluster objects appears only in fields marked `untrusted: true`.
-- [ ] AC13: Every `apply`, `uninstall`, and MCP tool call emits one audit record with actor, command, args hash, and result.
+- [x] AC10: Running `status`, `doctor`, `plan` (client-side diff), and `mcp serve` with only `kaio-reader` succeeds; `kaio-reader` has no access to `secrets` and no write verbs (amended, see spec 200 §4.3–4.4).
+- [x] AC11 (E7): No CLI output, log line, audit record, or MCP response contains a Secret value or token (verified by injecting canary values and grepping all outputs).
+- [x] AC12 (E6): Prompt-injection text from cluster objects appears only in fields marked `untrusted: true`.
+- [x] AC13: Every `apply`, `uninstall`, and MCP tool call emits one audit record with actor, command, args hash, and result.
 
 **MCP & knowledge**
-- [ ] AC14: An MCP client over stdio can list and call all tools in §4.5; no tool mutates cluster state.
-- [ ] AC15: `kaio_explain_finding` returns the knowledge doc for every rule ID in §4.4 (100% coverage).
+- [x] AC14: An MCP client over stdio can list and call all tools in §4.5; no tool mutates cluster state.
+- [x] AC15: `kaio_explain_finding` returns the knowledge doc for every rule ID in §4.4 (100% coverage).
 - [x] AC16: Local runbooks in `--knowledge-dir` are searchable and never written to disk (in-memory index, ADR-0016; amended from "outside the local index directory").
 
 **Release**

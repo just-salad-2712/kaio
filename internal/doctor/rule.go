@@ -36,6 +36,8 @@ type Options struct {
 	Security bool
 	// Addon restricts the run to the rules of one addon.
 	Addon string
+	// Rule restricts the run to one rule ID, security rules included.
+	Rule string
 }
 
 // RuleError is a rule that could not run (e.g. the identity may not list a
@@ -67,7 +69,10 @@ func (r *Report) Max() Severity {
 func Select(rules []Rule, o Options) []Rule {
 	var out []Rule
 	for _, r := range rules {
-		if r.Security && !o.Security {
+		if o.Rule != "" && r.ID != o.Rule {
+			continue
+		}
+		if r.Security && !o.Security && o.Rule == "" {
 			continue
 		}
 		if o.Addon != "" && r.Addon != o.Addon {

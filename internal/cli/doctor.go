@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -86,28 +87,11 @@ Exit codes: 0 no finding at or above --fail-on (or no --fail-on), 1 error,
 			if err != nil {
 				return err
 			}
-			rc := kube.NewReadClient(s.conn.Client)
-			env := &doctor.Env{
-				Client: rc, Now: clock, Config: s.config.Platform, Platform: s.platform,
-				KubeVersion: s.conn.Version, Namespaces: map[string]string{}, Installed: map[string]string{},
-				APIServerCertNotAfter: s.conn.APIServerCertNotAfter,
-			}
-			for _, a := range s.desired.Addons {
-				env.Namespaces[a.Name] = a.Namespace
-			}
-			rec, err := record.Load(ctx, s.readStore(), s.platform)
-			switch {
-			case err == nil:
-				env.Record = rec
-				for _, a := range rec.Addons {
-					env.Installed[a.Name] = a.Version
-				}
-			case !errors.Is(err, record.ErrNoRecord):
+			rules := doctor.Select(doctor.Builtin(), doctor.Options{Security: security, Addon: addon})
+			rep, err := runDoctor(ctx, s, clock, rules)
+			if err != nil {
 				return err
 			}
-			env.Metrics, env.MetricsReason = metricsQuerier(s)
-			rules := doctor.Select(doctor.Builtin(), doctor.Options{Security: security, Addon: addon})
-			rep := doctor.Run(ctx, env, rules)
 			for _, e := range rep.Errors {
 				fmt.Fprintf(cmd.ErrOrStderr(), "Warning: rule %s did not run: %s\n", e.Rule, e.Error)
 			}
@@ -130,6 +114,31 @@ Exit codes: 0 no finding at or above --fail-on (or no --fail-on), 1 error,
 	cmd.Flags().StringVar(&at, "assume-time", "", "evaluate time-based rules as of this RFC 3339 time (testing)")
 	_ = cmd.Flags().MarkHidden("assume-time")
 	return cmd
+}
+
+// runDoctor runs rules against the session's cluster as of clock.
+func runDoctor(ctx context.Context, s *session, clock time.Time, rules []doctor.Rule) (*doctor.Report, error) {
+	rc := kube.NewReadClient(s.conn.Client)
+	env := &doctor.Env{
+		Client: rc, Now: clock, Config: s.config.Platform, Platform: s.platform,
+		KubeVersion: s.conn.Version, Namespaces: map[string]string{}, Installed: map[string]string{},
+		APIServerCertNotAfter: s.conn.APIServerCertNotAfter,
+	}
+	for _, a := range s.desired.Addons {
+		env.Namespaces[a.Name] = a.Namespace
+	}
+	rec, err := record.Load(ctx, s.readStore(), s.platform)
+	switch {
+	case err == nil:
+		env.Record = rec
+		for _, a := range rec.Addons {
+			env.Installed[a.Name] = a.Version
+		}
+	case !errors.Is(err, record.ErrNoRecord):
+		return nil, err
+	}
+	env.Metrics, env.MetricsReason = metricsQuerier(s)
+	return doctor.Run(ctx, env, rules), nil
 }
 
 func addonNames() ([]string, error) {

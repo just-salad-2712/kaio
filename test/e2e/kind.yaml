@@ -1,9 +1,41 @@
 # kind cluster for e2e. The control-plane certificates are valid for 5 days
 # so doctor's platform.control-plane-cert-expiring fires high (spec 220 AC11);
 # the workflow sets KAIO_E2E_SHORT_CERTS=1 to assert it.
+# The API server logs the reader identity's requests (audit-policy.yaml) to
+# /var/log/kubernetes/kaio-e2e-audit.log on the node; the workflow sets
+# KAIO_E2E_APISERVER_AUDIT_NODE so the MCP sweep can check it (spec 300 AC6).
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 kubeadmConfigPatches:
   - |
     kind: ClusterConfiguration
     certificateValidityPeriod: 120h0m0s
+nodes:
+  - role: control-plane
+    extraMounts:
+      - hostPath: test/e2e/audit-policy.yaml
+        containerPath: /etc/kubernetes/policies/kaio-e2e-audit-policy.yaml
+        readOnly: true
+    kubeadmConfigPatchesJSON6902:
+      - group: kubeadm.k8s.io
+        version: v1beta4
+        kind: ClusterConfiguration
+        patch: |
+          - op: add
+            path: /apiServer/extraArgs/-
+            value: {name: audit-policy-file, value: /etc/kubernetes/policies/kaio-e2e-audit-policy.yaml}
+          - op: add
+            path: /apiServer/extraArgs/-
+            value: {name: audit-log-path, value: /var/log/kubernetes/kaio-e2e-audit.log}
+          - op: add
+            path: /apiServer/extraVolumes
+            value:
+              - name: kaio-e2e-audit-policy
+                hostPath: /etc/kubernetes/policies
+                mountPath: /etc/kubernetes/policies
+                readOnly: true
+                pathType: DirectoryOrCreate
+              - name: kaio-e2e-audit-log
+                hostPath: /var/log/kubernetes
+                mountPath: /var/log/kubernetes
+                pathType: DirectoryOrCreate
