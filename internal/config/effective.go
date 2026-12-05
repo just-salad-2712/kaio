@@ -278,7 +278,7 @@ func findNode(root *yaml.Node, key string) *yaml.Node {
 
 // compatChecks verifies addon versions and the Kubernetes version against
 // the compat matrix (E_VERSION_UNSUPPORTED, E_K8S_INCOMPATIBLE).
-func compatChecks(doc *document, defs []addonDef, m *compat.Matrix) Diagnostics {
+func compatChecks(doc *document, defs []addonDef, m *compat.Matrix, live string) Diagnostics {
 	var ds Diagnostics
 	at := func(code Code, path, hint, format string, args ...any) {
 		pp := doc.positions[path]
@@ -291,9 +291,13 @@ func compatChecks(doc *document, defs []addonDef, m *compat.Matrix) Diagnostics 
 	if f := formats["k8sMinor"]; !f.re.MatchString(k8s) {
 		k8s = "" // malformed: already reported by the schema layer
 	}
+	what := "Kubernetes version"
+	if live != "" {
+		k8s, what = live, "the cluster's Kubernetes version ("+live+")"
+	}
 	if k8s != "" && !m.Kubernetes.Contains(k8s) {
 		at(EK8sIncompatible, "spec.cluster.kubernetesVersion", "supported: "+m.Kubernetes.String(),
-			"Kubernetes version is outside the supported range")
+			"%s is outside the supported range", what)
 		k8s = "" // avoid one extra error per addon
 	}
 	for _, a := range declaredFrom(defs, &doc.platform.Spec.Addons) {
@@ -308,7 +312,7 @@ func compatChecks(doc *document, defs []addonDef, m *compat.Matrix) Diagnostics 
 			if a.common.Version != "" {
 				path += ".version"
 			}
-			at(EK8sIncompatible, path, "supported Kubernetes: "+r.String(), "%s %s does not support the configured Kubernetes version", a.name, entry.Version)
+			at(EK8sIncompatible, path, "supported Kubernetes: "+r.String(), "%s %s does not support Kubernetes %s", a.name, entry.Version, k8s)
 		}
 	}
 	return ds

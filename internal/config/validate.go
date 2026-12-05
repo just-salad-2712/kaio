@@ -31,6 +31,10 @@ type Options struct {
 	BaseDir string
 	// AllowExternalPaths permits valuesFiles / knowledge.dirs outside BaseDir.
 	AllowExternalPaths bool
+	// ClusterVersion is the live cluster's Kubernetes minor ("1.36"), set by
+	// commands that contact the cluster; it takes precedence over
+	// spec.cluster.kubernetesVersion for compatibility checks.
+	ClusterVersion string
 }
 
 // LoadFile reads and validates the config at path (layers 1–3, offline).
@@ -95,7 +99,7 @@ func Validate(data []byte, opts Options) *Result {
 		r.Diagnostics = append(r.Diagnostics, scanSecrets(doc.root, "", doc.refPaths)...)
 		r.Diagnostics = append(r.Diagnostics, checkPaths(doc, opts)...)
 		m := compat.Default()
-		r.Diagnostics = append(r.Diagnostics, compatChecks(doc, builtinAddons, m)...)
+		r.Diagnostics = append(r.Diagnostics, compatChecks(doc, builtinAddons, m, opts.ClusterVersion)...)
 		r.Diagnostics = append(r.Diagnostics, conflicts(doc, builtinAddons)...)
 		r.Diagnostics = append(r.Diagnostics, licenseChecks(doc, builtinAddons, m)...)
 		r.Diagnostics = append(r.Diagnostics, issuerChecks(doc)...)

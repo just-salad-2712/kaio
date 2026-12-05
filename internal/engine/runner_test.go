@@ -164,8 +164,16 @@ func TestApplyLifecycle(t *testing.T) {
 		t.Fatalf("second plan: %v %s", err, actions(p2))
 	}
 	c.calls = nil
+	saved, _ := r.Store.Get(ctx, record.Key("demo-cluster"))
+	r.Lock = nil // an empty plan must not even take the lock
 	if err := r.Apply(ctx, d, p2); err != nil || len(c.calls) != 0 {
 		t.Fatalf("re-apply: %v %v", err, c.calls)
+	}
+	if again, _ := r.Store.Get(ctx, record.Key("demo-cluster")); again.Version != saved.Version {
+		t.Fatal("empty apply rewrote the record")
+	}
+	r.Lock = func(context.Context) (func(context.Context) error, error) {
+		return func(context.Context) error { return nil }, nil
 	}
 
 	// The old plan is now stale (AC13).
@@ -328,7 +336,8 @@ func TestApplyFailures(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.KAIOVersion = "v0.0.9"
-		if err := r.Apply(ctx, d, must(r.Plan(ctx, d, DiffClient))); errs.CodeOf(err) != errs.EKAIODowngrade {
+		d2 := render(t, head+"    cert-manager: {enabled: true}\n    keda: {enabled: false}\n")
+		if err := r.Apply(ctx, d2, must(r.Plan(ctx, d2, DiffClient))); errs.CodeOf(err) != errs.EKAIODowngrade {
 			t.Fatalf("got %v", err)
 		}
 	})

@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/just-salad-2712/kaio/internal/addons/registry"
+	"github.com/just-salad-2712/kaio/internal/errs"
 )
 
 // Exit codes shared by all commands.
@@ -53,7 +54,8 @@ declarative kaio.yaml, with read-only diagnostics and an AI-safe MCP server.`,
 		return usageError{err: err}
 	})
 
-	root.AddCommand(newVersionCommand(), newInitCommand(), newValidateCommand(), newRBACCommand())
+	root.AddCommand(newVersionCommand(), newInitCommand(), newValidateCommand(), newRBACCommand(),
+		newPlanCommand(), newApplyCommand(), newStatusCommand(), newUninstallCommand())
 	return root
 }
 
@@ -66,6 +68,10 @@ func Execute(args []string, out, errOut io.Writer) int {
 		return ExitOK
 	}
 	fmt.Fprintf(errOut, "Error: %v\n", err)
+	var coded *errs.Error
+	if errors.As(err, &coded) && coded.Hint != "" {
+		fmt.Fprintf(errOut, "Hint: %s\n", coded.Hint)
+	}
 	var ue usageError
 	if errors.As(err, &ue) {
 		fmt.Fprintf(errOut, "Run '%s --help' for usage.\n", cmd.CommandPath())

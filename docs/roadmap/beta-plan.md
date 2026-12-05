@@ -49,6 +49,10 @@ before merge · no code without an accepted spec (all beta specs are accepted).
   hashes); server-mode object diff is per object of the Helm server dry-run manifest vs the
   deployed manifest (contents hashed, never shown); Helm keeps release storage in Secrets
   of the release namespace (applier identity only).
+- 2026-12-05 — spec 001 §4.3: `kaio uninstall` requires `--yes`. `plan --diff-mode auto`
+  picks `server` when a SelfSubjectAccessReview allows creating the apply Lease in
+  `kaio-system` (the applier identity), else `client`; the live cluster version is used for
+  compatibility checks.
 
 Post-beta items live in [`backlog-v0.2.md`](backlog-v0.2.md).
 

@@ -110,7 +110,12 @@ addons:
 	if len(ds) > 0 {
 		t.Fatal(dump(ds))
 	}
-	check(t, compatChecks(doc, builtinAddons, m), []want{{code: EK8sIncompatible, path: "spec.addons.keda", msgContain: "keda 2"}})
+	check(t, compatChecks(doc, builtinAddons, m, ""), []want{{code: EK8sIncompatible, path: "spec.addons.keda", msgContain: "keda 2"}})
+
+	// The live cluster version wins over spec.cluster.kubernetesVersion.
+	doc, _ = decode([]byte(header + "spec:\n  cluster: {kubernetesVersion: \"1.20\"}\n  addons:\n    keda: {enabled: true}\n"))
+	check(t, compatChecks(doc, builtinAddons, m, "1.35"), []want{{code: EK8sIncompatible, path: "spec.addons.keda", msgContain: "Kubernetes 1.35"}})
+	check(t, compatChecks(doc, builtinAddons, m, "1.19"), []want{{code: EK8sIncompatible, path: "spec.cluster.kubernetesVersion", msgContain: "cluster's Kubernetes version (1.19)"}})
 }
 
 // testDefs exercises every layer with a fake addon.

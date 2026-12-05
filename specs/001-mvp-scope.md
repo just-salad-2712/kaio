@@ -73,7 +73,7 @@ spec:
 | `kaio mirror list` | images + charts (with digests) needed for air-gap |
 | `kaio knowledge search <q>` | search built-in + local runbooks |
 | `kaio mcp serve` | MCP server, stdio, read-only |
-| `kaio uninstall` | reverse DAG order, keeps CRDs unless `--purge` |
+| `kaio uninstall --yes` | reverse DAG order, keeps CRDs unless `--purge`; refuses without `--yes` |
 
 All commands: `-o table|json|yaml`; `doctor` also `-o sarif`. Exit codes:
 `0` ok, `1` error, `2` findings ≥ `--fail-on` severity.
