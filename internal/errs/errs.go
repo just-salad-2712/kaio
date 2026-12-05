@@ -16,6 +16,12 @@ const (
 	EArtifactDigest Code = "E_ARTIFACT_DIGEST"
 	// ELocked: another apply holds the apply lock.
 	ELocked Code = "E_LOCKED"
+	// EPlanStale: the cluster changed after the plan was created.
+	EPlanStale Code = "E_PLAN_STALE"
+	// EForeignRelease: a release of an addon exists but is not managed by KAIO.
+	EForeignRelease Code = "E_FOREIGN_RELEASE"
+	// EApplyFailed: an addon failed to install or upgrade.
+	EApplyFailed Code = "E_APPLY_FAILED"
 	// EKAIODowngrade: the installation record was written by a newer KAIO minor.
 	EKAIODowngrade Code = "E_KAIO_DOWNGRADE"
 )
