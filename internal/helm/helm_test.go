@@ -27,6 +27,7 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/just-salad-2712/kaio/internal/engine"
 	"github.com/just-salad-2712/kaio/internal/errs"
@@ -86,7 +87,18 @@ func newFixture(t *testing.T, objs ...client.Object) *fixture {
 	f := &fixture{kube: &kubefake.FailingKubeClient{PrintingKubeClient: kubefake.PrintingKubeClient{Out: io.Discard}}, mem: driver.NewMemory()}
 	f.exec = &Executor{
 		Platform: "demo-cluster",
-		Client:   fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).Build(),
+		Refresh:  func() {},
+		Client: fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).WithInterceptorFuncs(interceptor.Funcs{
+			// The fake API server never establishes CRDs; pretend it did.
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				err := c.Get(ctx, key, obj, opts...)
+				if crd, ok := obj.(*apiextensionsv1.CustomResourceDefinition); ok && err == nil {
+					crd.Status.Conditions = append(crd.Status.Conditions, apiextensionsv1.CustomResourceDefinitionCondition{
+						Type: apiextensionsv1.Established, Status: apiextensionsv1.ConditionTrue})
+				}
+				return err
+			},
+		}).Build(),
 		Config: func(ns string) (*action.Configuration, error) {
 			f.mem.SetNamespace(ns)
 			cfg := action.NewConfiguration()
@@ -150,7 +162,7 @@ func TestReleaseLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(cur.Manifest, "managed-by: Helm") || strings.Count(cur.Manifest, "app.kubernetes.io/managed-by: kaio") != 2 {
+	if strings.Count(cur.Manifest, "kaio.io/platform: demo-cluster") != 2 || strings.Contains(cur.Manifest, "managed-by: kaio") {
 		t.Fatalf("objects not labelled:\n%s", cur.Manifest)
 	}
 
@@ -305,5 +317,18 @@ func TestRetryTransient(t *testing.T) {
 	n = 0
 	if err := retryTransient(ctx, 0, func(context.Context) error { n++; return webhook }); err == nil || n != 1 {
 		t.Fatalf("no budget: err=%v n=%d", err, n)
+	}
+}
+
+func TestMissingKinds(t *testing.T) {
+	t.Parallel()
+	for err, want := range map[error]bool{
+		nil:                     false,
+		errors.New("forbidden"): false,
+		errors.New(`resource mapping not found for name: "x" namespace: "" from "": no matches for kind "ServiceMonitor" in version "monitoring.coreos.com/v1"`): true,
+	} {
+		if got := missingKinds(err); got != want {
+			t.Errorf("missingKinds(%v) = %v", err, got)
+		}
 	}
 }

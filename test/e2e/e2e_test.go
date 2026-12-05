@@ -448,3 +448,128 @@ func (e *env) installForeignRelease(t *testing.T, ns, name string) {
 		t.Fatal(err)
 	}
 }
+
+const allAddons = `apiVersion: kaio.io/v1alpha1
+kind: Platform
+metadata:
+  name: demo-cluster
+spec:
+  profile: dev
+  addons:
+    cert-manager:
+      enabled: true
+      defaultIssuer: unreachable-acme
+      issuers:
+        - name: selfsigned
+          selfSigned: {}
+        - name: unreachable-acme
+          acme:
+            server: https://acme.example.com/directory
+            email: platform@example.com
+            privateKeySecretRef: {name: unreachable-acme-account}
+            solvers: [{http01: {ingressClassName: none}}]
+    keda: {enabled: true}
+    kyverno: {enabled: true}
+    monitoring:
+      enabled: MONITORING
+      grafana: {enabled: false}
+`
+
+// TestAllAddons runs after TestLifecycle, which uninstalled cert-manager but
+// kept its CRDs: the first apply also re-adopts them.
+func TestAllAddons(t *testing.T) {
+	e := newEnv(t)
+	on := e.writeConfig("all.yaml", strings.Replace(allAddons, "MONITORING", "true", 1))
+	off := e.writeConfig("no-monitoring.yaml", strings.Replace(allAddons, "MONITORING", "false", 1))
+	step := func(name string, fn func(t *testing.T)) {
+		if !t.Run(name, fn) {
+			t.FailNow()
+		}
+	}
+
+	step("all four addons become Ready with their wiring within 10 minutes (001-AC1, 200-AC7)", func(t *testing.T) {
+		start := time.Now()
+		e.mustKaio("apply", "-f", on)
+		if d := time.Since(start); d > 10*time.Minute {
+			t.Fatalf("apply took %s", d)
+		}
+		out := e.mustKaio("status", "-f", on, "-o", "json")
+		for _, a := range []string{"cert-manager", "keda", "kyverno", "monitoring"} {
+			if !strings.Contains(out, `"name": "`+a+`"`) {
+				t.Fatalf("status lacks %s", a)
+			}
+		}
+		for _, o := range []struct{ kind, ns, name string }{
+			{"ServiceMonitor", "cert-manager", "kaio-cert-manager"},
+			{"PrometheusRule", "cert-manager", "kaio-cert-manager"},
+			{"ServiceMonitor", "keda", "kaio-keda-operator"},
+			{"ServiceMonitor", "kyverno", "kaio-kyverno"},
+		} {
+			u := &unstructured.Unstructured{}
+			u.SetAPIVersion("monitoring.coreos.com/v1")
+			u.SetKind(o.kind)
+			if !e.exists(u, o.ns, o.name) {
+				t.Fatalf("%s %s/%s missing", o.kind, o.ns, o.name)
+			}
+		}
+		cm := &corev1.ConfigMap{}
+		e.resourceVersion(cm, "keda", "kaio-prometheus")
+		if cm.Data["serverAddress"] != "http://prometheus-operated.monitoring.svc:9090" {
+			t.Fatalf("KEDA prometheus address = %q", cm.Data["serverAddress"])
+		}
+	})
+
+	step("KEDA and Kyverno webhooks use their own CA, not the unreachable defaultIssuer (220-AC5)", func(t *testing.T) {
+		ctx := context.Background()
+		for _, ns := range []string{"keda", "kyverno"} {
+			list := &unstructured.UnstructuredList{}
+			list.SetAPIVersion("cert-manager.io/v1")
+			list.SetKind("CertificateList")
+			if err := e.c.List(ctx, list, client.InNamespace(ns)); err != nil {
+				t.Fatal(err)
+			}
+			if len(list.Items) == 0 {
+				t.Fatalf("no cert-manager Certificates in %s", ns)
+			}
+			for _, c := range list.Items {
+				if ref, _, _ := unstructured.NestedString(c.Object, "spec", "issuerRef", "name"); ref == "unreachable-acme" {
+					t.Fatalf("%s/%s uses the defaultIssuer", ns, c.GetName())
+				}
+				e.eventually("Certificate "+ns+"/"+c.GetName(), e.ready("Certificate", ns, c.GetName()))
+			}
+		}
+		// Kyverno's webhook answers: a server-side dry-run Pod create goes through it.
+		pod := &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: "kaio-e2e-webhook", Namespace: "default"},
+			Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: "c", Image: "registry.example.com/pause:3"}}},
+		}
+		e.eventually("Kyverno webhook", func(ctx context.Context) (bool, error) {
+			err := e.c.Create(ctx, pod.DeepCopy(), client.DryRunAll)
+			return err == nil, err
+		})
+	})
+
+	step("disabling monitoring removes its wiring and KEDA's Prometheus address (001-AC4, 200-AC7)", func(t *testing.T) {
+		e.mustKaio("apply", "-f", off)
+		if e.certManagerRelease() == nil {
+			t.Fatal("cert-manager was removed")
+		}
+		sm := &unstructured.Unstructured{}
+		sm.SetAPIVersion("monitoring.coreos.com/v1")
+		sm.SetKind("ServiceMonitor")
+		if e.exists(sm, "keda", "kaio-keda-operator") {
+			t.Fatal("ServiceMonitor kept after disabling monitoring")
+		}
+		if e.exists(&corev1.ConfigMap{}, "keda", "kaio-prometheus") {
+			t.Fatal("KEDA prometheus address kept after disabling monitoring")
+		}
+		e.mustKaio("status", "-f", off)
+	})
+
+	step("uninstall --purge removes KAIO CRDs", func(t *testing.T) {
+		e.mustKaio("uninstall", "-f", off, "--yes", "--purge")
+		if e.exists(&apiextensionsv1.CustomResourceDefinition{}, "", "certificates.cert-manager.io") {
+			t.Fatal("cert-manager CRDs kept with --purge")
+		}
+	})
+}

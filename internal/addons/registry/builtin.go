@@ -3,8 +3,10 @@ package registry
 import (
 	"sync"
 
-	"github.com/just-salad-2712/kaio/internal/addons/base"
 	"github.com/just-salad-2712/kaio/internal/addons/certmanager"
+	"github.com/just-salad-2712/kaio/internal/addons/keda"
+	"github.com/just-salad-2712/kaio/internal/addons/kyverno"
+	"github.com/just-salad-2712/kaio/internal/addons/monitoring"
 	"github.com/just-salad-2712/kaio/pkg/addon"
 )
 
@@ -15,9 +17,9 @@ func builtinAddons() []addon.Addon {
 	certManager := addon.Dependency{Name: certmanager.Name, Kind: addon.Soft}
 	return []addon.Addon{
 		certmanager.New(),
-		base.Addon{M: addon.Meta{Name: "keda", DefaultNamespace: "keda", DocsURL: "https://keda.sh/docs/"}, Deps: []addon.Dependency{certManager}},
-		base.Addon{M: addon.Meta{Name: "kyverno", DefaultNamespace: "kyverno", DocsURL: "https://kyverno.io/docs/"}, Deps: []addon.Dependency{certManager}},
-		base.Addon{M: addon.Meta{Name: "monitoring", DefaultNamespace: "monitoring", DocsURL: "https://prometheus-operator.dev/docs/"}},
+		keda.New(certManager),
+		kyverno.New(certManager),
+		monitoring.New(),
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	authenticationv1 "k8s.io/api/authentication/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
@@ -128,7 +129,17 @@ func realConnect(ctx context.Context, f *clusterFlags, p *v1alpha1.Platform) (*c
 	if r, err := cs.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, ssar, metav1.CreateOptions{}); err == nil {
 		conn.CanApply = r.Status.Allowed
 	}
-	conn.Cluster = &helm.Executor{Config: helm.ConfigFromGetter(getter), Client: c, Platform: p.Metadata.Name, Timeout: f.timeout}
+	conn.Cluster = &helm.Executor{Config: helm.ConfigFromGetter(getter), Client: c, Platform: p.Metadata.Name, Timeout: f.timeout,
+		Refresh: func() {
+			if dc, err := getter.ToDiscoveryClient(); err == nil {
+				dc.Invalidate()
+			}
+			if m, err := getter.ToRESTMapper(); err == nil {
+				if r, ok := m.(meta.ResettableRESTMapper); ok {
+					r.Reset()
+				}
+			}
+		}}
 	fetcher := &artifact.Fetcher{}
 	if dir, err := os.UserCacheDir(); err == nil {
 		fetcher.CacheDir = filepath.Join(dir, "kaio", "charts")

@@ -120,7 +120,11 @@ reverse apply order; wiring objects no longer rendered are pruned.
 
 ### 4.4 Ownership, idempotency, locking
 - Helm release name `kaio-<addon>`; all objects labelled
-  `app.kubernetes.io/managed-by: kaio`, `kaio.io/platform: <metadata.name>`.
+  `kaio.io/platform: <metadata.name>`. Objects the engine applies itself
+  (wiring, `crds/` CRDs) and Helm release records are labelled
+  `app.kubernetes.io/managed-by: kaio`; objects rendered by a chart keep
+  `app.kubernetes.io/managed-by: Helm`, which Helm's ownership check requires
+  (e.g. to re-adopt CRDs kept by an earlier uninstall).
 - A release or CRD of the same addon not managed by KAIO → `E_FOREIGN_RELEASE`;
   KAIO never takes it over in v0.1.
 - Re-applying an unchanged config yields an empty plan and no API writes.
@@ -166,7 +170,7 @@ Wiring objects are owned by the *consumer* side and declared in `Wiring()`:
 |---|---|---|
 | monitoring | cert-manager, keda, kyverno | `ServiceMonitor`, `PrometheusRule` |
 | cert-manager | keda, kyverno | `Issuer`/`Certificate` for webhooks (when enabled) |
-| monitoring | keda | default Prometheus server address (values, not object) |
+| monitoring | keda | default Prometheus server address (`ConfigMap` `kaio-prometheus`, key `serverAddress`; KEDA has no chart value for it) |
 
 Disabling a producer removes the corresponding wiring on the next apply.
 

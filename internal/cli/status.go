@@ -32,7 +32,7 @@ type addonStatus struct {
 	Name      string `json:"name"`
 	Version   string `json:"version"`
 	Namespace string `json:"namespace"`
-	// Ready is true when every KAIO-labelled workload of the addon is ready.
+	// Ready is true when every workload labelled kaio.io/platform is ready.
 	Ready          bool `json:"ready"`
 	WorkloadsReady int  `json:"workloadsReady"`
 	Workloads      int  `json:"workloads"`
@@ -92,7 +92,7 @@ read-only kaio-reader identity.`,
 
 func buildStatus(ctx context.Context, rc addon.ReadClient, rec *record.Record) (*statusReport, error) {
 	rep := &statusReport{Platform: rec.Platform, KAIOVersion: rec.KAIOVersion, AppliedAt: rec.AppliedAt, PlanHash: rec.PlanHash, Addons: []addonStatus{}}
-	sel := client.MatchingLabels{engine.LabelManagedBy: engine.ManagedBy, engine.LabelPlatform: rec.Platform}
+	sel := client.MatchingLabels{engine.LabelPlatform: rec.Platform}
 	for _, a := range rec.Addons {
 		st := addonStatus{Name: a.Name, Version: a.Version, Namespace: a.Namespace}
 		namespaces := map[string]bool{}

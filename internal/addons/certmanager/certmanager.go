@@ -10,6 +10,7 @@ import (
 
 	"github.com/just-salad-2712/kaio/api/v1alpha1"
 	"github.com/just-salad-2712/kaio/internal/addons/base"
+	"github.com/just-salad-2712/kaio/internal/addons/monitoring"
 	"github.com/just-salad-2712/kaio/pkg/addon"
 )
 
@@ -37,6 +38,9 @@ func (a Addon) Wiring(_ context.Context, in addon.WiringInput) ([]*unstructured.
 		return nil, nil
 	}
 	var out []*unstructured.Unstructured
+	if monitoring.Enabled(in) {
+		out = append(out, monitorObjects(in.Namespaces[Name])...)
+	}
 	for _, is := range in.Config.Spec.Addons.CertManager.Issuers {
 		spec, err := issuerSpec(is)
 		if err != nil {
@@ -54,6 +58,28 @@ func (a Addon) Wiring(_ context.Context, in addon.WiringInput) ([]*unstructured.
 		}
 	}
 	return out, nil
+}
+
+// monitorObjects scrapes the controller and alerts on certificates that
+// are not ready or expire within 14 days (spec 001 §4.1).
+func monitorObjects(ns string) []*unstructured.Unstructured {
+	release := "kaio-" + Name
+	sm := monitoring.ServiceMonitor(ns, release, map[string]string{
+		"app.kubernetes.io/name": Name, "app.kubernetes.io/instance": release, "app.kubernetes.io/component": "controller",
+	}, "http-metrics")
+	rule := monitoring.PrometheusRule(ns, release, []monitoring.Rule{
+		{
+			Alert: "KAIOCertificateExpiringSoon", For: "1h", Severity: "warning",
+			Expr:    `certmanager_certificate_expiration_timestamp_seconds - time() < 14 * 24 * 3600`,
+			Summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in less than 14 days.",
+		},
+		{
+			Alert: "KAIOCertificateNotReady", For: "15m", Severity: "warning",
+			Expr:    `certmanager_certificate_ready_status{condition!="True"} == 1`,
+			Summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is not ready.",
+		},
+	})
+	return []*unstructured.Unstructured{sm, rule}
 }
 
 // ControllerServiceAccount is the cert-manager controller ServiceAccount of

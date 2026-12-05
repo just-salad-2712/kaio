@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"sort"
 	"strings"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/just-salad-2712/kaio/internal/config"
 )
@@ -120,5 +123,49 @@ func TestDiffUninstallOrder(t *testing.T) {
 	want := "uninstall:kaio-kyverno-policies uninstall:kaio-kyverno uninstall:kaio-keda uninstall:kaio-cert-manager wiring:unchanged"
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
+
+func kinds(d *Desired) string {
+	var s []string
+	for _, o := range d.Wiring {
+		s = append(s, o.GetKind()+"/"+o.GetNamespace()+"/"+o.GetName())
+	}
+	return strings.Join(s, " ")
+}
+
+// 001-AC4 and 200-AC7: monitoring wiring follows the monitoring addon.
+func TestMonitoringWiring(t *testing.T) {
+	t.Parallel()
+	const addons = "    cert-manager: {enabled: true}\n    keda: {enabled: true}\n    kyverno: {enabled: true}\n"
+	without := render(t, head+addons+"    monitoring: {enabled: false}\n")
+	if got := kinds(without); strings.Contains(got, "ServiceMonitor") || strings.Contains(got, "PrometheusRule") || strings.Contains(got, "kaio-prometheus") {
+		t.Fatalf("wiring without monitoring: %s", got)
+	}
+	with := render(t, head+addons+"    monitoring: {enabled: true}\n")
+	want := "ConfigMap/keda/kaio-prometheus PrometheusRule/cert-manager/kaio-cert-manager ServiceMonitor/cert-manager/kaio-cert-manager ServiceMonitor/keda/kaio-keda-operator ServiceMonitor/kyverno/kaio-kyverno"
+	got := strings.Fields(kinds(with))
+	sort.Strings(got)
+	if strings.Join(got, " ") != want {
+		t.Fatalf("wiring with monitoring:\n got %s\nwant %s", strings.Join(got, " "), want)
+	}
+	for _, o := range with.Wiring {
+		if o.GetKind() == "ConfigMap" {
+			if addr, _, _ := unstructured.NestedString(o.Object, "data", "serverAddress"); addr != "http://prometheus-operated.monitoring.svc:9090" {
+				t.Fatalf("KEDA prometheus address = %q", addr)
+			}
+		}
+	}
+
+	// Enabling then disabling monitoring adds then prunes the wiring.
+	rec := NewRecord(without, must(Diff(without, nil, DiffServer)), "v0.1.0")
+	p := must(Diff(with, rec, DiffServer))
+	if p.Wiring.Action != ApplyWiring || len(p.Wiring.Prune) != 0 {
+		t.Fatalf("enable: %+v", p.Wiring)
+	}
+	rec = NewRecord(with, p, "v0.1.0")
+	p = must(Diff(without, rec, DiffServer))
+	if len(p.Wiring.Prune) != 5 {
+		t.Fatalf("disable should prune 5 objects: %+v", p.Wiring.Prune)
 	}
 }
