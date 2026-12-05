@@ -270,14 +270,14 @@ func TestLifecycle(t *testing.T) {
 
 	step("second apply changes nothing (001-AC2, 200-AC6)", func(t *testing.T) {
 		recRV := e.resourceVersion(&corev1.ConfigMap{}, systemNS, recordName)
-		depRV := e.resourceVersion(&appsv1.Deployment{}, "cert-manager", "cert-manager")
+		depRV := e.resourceVersion(&appsv1.Deployment{}, "cert-manager", "kaio-cert-manager")
 		leaseRV := e.resourceVersion(&coordinationv1.Lease{}, systemNS, "kaio-apply-lock")
 		revision := e.certManagerRelease().Version
 		if out := e.mustKaio("apply", "-f", v1); !strings.Contains(out, "No changes.") {
 			t.Fatal("second apply was not empty")
 		}
 		if e.resourceVersion(&corev1.ConfigMap{}, systemNS, recordName) != recRV ||
-			e.resourceVersion(&appsv1.Deployment{}, "cert-manager", "cert-manager") != depRV ||
+			e.resourceVersion(&appsv1.Deployment{}, "cert-manager", "kaio-cert-manager") != depRV ||
 			e.resourceVersion(&coordinationv1.Lease{}, systemNS, "kaio-apply-lock") != leaseRV ||
 			e.certManagerRelease().Version != revision {
 			t.Fatal("second apply wrote to the cluster")
@@ -361,7 +361,7 @@ func TestLifecycle(t *testing.T) {
 		}
 		e.eventually("cert-manager available again", func(ctx context.Context) (bool, error) {
 			d := &appsv1.Deployment{}
-			if err := e.c.Get(ctx, client.ObjectKey{Namespace: "cert-manager", Name: "cert-manager"}, d); err != nil {
+			if err := e.c.Get(ctx, client.ObjectKey{Namespace: "cert-manager", Name: "kaio-cert-manager"}, d); err != nil {
 				return false, err
 			}
 			return d.Status.AvailableReplicas == *d.Spec.Replicas && d.Status.UpdatedReplicas == *d.Spec.Replicas, nil
