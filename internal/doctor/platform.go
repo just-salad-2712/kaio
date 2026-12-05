@@ -80,6 +80,8 @@ type workload struct {
 	kind, namespace, name string
 	labels                map[string]string
 	spec                  corev1.PodSpec
+	// ready and want are the ready and desired pod counts.
+	ready, want int32
 }
 
 func (e *Env) workloads(ctx context.Context) ([]workload, error) {
@@ -89,23 +91,30 @@ func (e *Env) workloads(ctx context.Context) ([]workload, error) {
 		return nil, err
 	}
 	for _, d := range deps {
-		out = append(out, workload{"Deployment", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec})
+		out = append(out, workload{"Deployment", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec, d.Status.ReadyReplicas, replicas(d.Spec.Replicas)})
 	}
 	dss, err := ListAs[appsv1.DaemonSet](ctx, e, "apps/v1", "DaemonSet")
 	if err != nil {
 		return nil, err
 	}
 	for _, d := range dss {
-		out = append(out, workload{"DaemonSet", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec})
+		out = append(out, workload{"DaemonSet", d.Namespace, d.Name, d.Labels, d.Spec.Template.Spec, d.Status.NumberReady, d.Status.DesiredNumberScheduled})
 	}
 	sts, err := ListAs[appsv1.StatefulSet](ctx, e, "apps/v1", "StatefulSet")
 	if err != nil {
 		return nil, err
 	}
 	for _, s := range sts {
-		out = append(out, workload{"StatefulSet", s.Namespace, s.Name, s.Labels, s.Spec.Template.Spec})
+		out = append(out, workload{"StatefulSet", s.Namespace, s.Name, s.Labels, s.Spec.Template.Spec, s.Status.ReadyReplicas, replicas(s.Spec.Replicas)})
 	}
 	return out, nil
+}
+
+func replicas(r *int32) int32 {
+	if r == nil {
+		return 1
+	}
+	return *r
 }
 
 func imageNotPinned(ctx context.Context, e *Env) ([]Finding, error) {

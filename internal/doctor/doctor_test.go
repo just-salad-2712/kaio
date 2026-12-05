@@ -53,7 +53,10 @@ func newFake(t *testing.T, docs string) *fakeReader {
 	for _, k := range []string{"v1/Pod", "v1/Event", "v1/Namespace", "v1/ServiceAccount", "apps/v1/Deployment", "apps/v1/DaemonSet", "apps/v1/StatefulSet",
 		"rbac.authorization.k8s.io/v1/ClusterRole", "rbac.authorization.k8s.io/v1/Role", "rbac.authorization.k8s.io/v1/ClusterRoleBinding",
 		"networking.k8s.io/v1/IngressClass", "networking.k8s.io/v1/Ingress", "autoscaling/v2/HorizontalPodAutoscaler",
-		"apiregistration.k8s.io/v1/APIService"} {
+		"v1/PersistentVolumeClaim", "v1/PersistentVolume", "v1/Node",
+		"storage.k8s.io/v1/StorageClass", "storage.k8s.io/v1/VolumeAttachment",
+		"apiregistration.k8s.io/v1/APIService",
+	} {
 		f.served[k] = true
 	}
 	return f
@@ -199,6 +202,20 @@ func TestRules(t *testing.T) {
 		{"platform.ingress-nginx-retired", "platform.yaml", nil, []string{"high -"}},
 		{"platform.version-incompatible", "platform.yaml", func(e *Env) { e.KubeVersion = "1.30" }, []string{"high -"}},
 		{"platform.version-incompatible", "platform.yaml", nil, nil},
+		{"storage.pvc-pending", "storage.yaml", nil, []string{"high PersistentVolumeClaim/apps/waiting"}},
+		{"storage.volume-node-affinity-conflict", "storage.yaml", nil, []string{"high Pod/apps/db-0"}},
+		{"storage.pv-released-orphan", "storage.yaml", nil, []string{"low PersistentVolume/pv-orphan"}},
+		{"storage.pvc-stuck-terminating", "storage.yaml", nil, []string{"medium PersistentVolumeClaim/apps/leaving"}},
+		{"storage.volumeattachment-stuck", "storage.yaml", nil, []string{"high VolumeAttachment/csi-attach-stuck"}},
+		// 230-AC7: a foreign default next to KAIO's is reported, not changed.
+		{"storage.default-class-multiple", "storage.yaml", nil, []string{"medium -"}},
+		{"storage.default-class-missing", "storage.yaml", nil, nil},
+		{"storage.default-class-missing", "security.yaml", nil, nil},
+		{"storage.reclaim-delete-production", "storage.yaml", prod, []string{"medium StorageClass/scratch"}},
+		{"storage.reclaim-delete-production", "storage.yaml", nil, nil},
+		{"storage.ebs-unencrypted", "storage.yaml", nil, []string{"high StorageClass/legacy-gp2"}},
+		{"storage.csi-driver-unhealthy", "storage.yaml", nil, []string{"high DaemonSet/kaio-storage/ebs-csi-node"}},
+		{"storage.autoscale-at-limit", "storage.yaml", nil, []string{"medium PersistentVolumeClaim/apps/data"}},
 		{"security.rbac-wildcard", "security.yaml", nil, []string{"medium ClusterRole/too-broad", "medium Role/apps/star-verbs"}},
 		{"security.cluster-admin-binding", "security.yaml", nil, []string{"high ClusterRoleBinding/ci-admin"}},
 		{"security.psa-not-enforced", "security.yaml", nil, []string{"medium Namespace/apps"}},
@@ -218,6 +235,31 @@ func TestRules(t *testing.T) {
 		}
 		if !slices.Equal(got, append([]string{}, c.want...)) {
 			t.Errorf("%s on %s: got %q, want %q", c.id, c.file, got, c.want)
+		}
+	}
+}
+
+// Evidence of the storage rules names the cause.
+func TestStorageEvidence(t *testing.T) {
+	t.Parallel()
+	for id, want := range map[string][]string{
+		"storage.pvc-pending":                   {"StorageClass missing-class does not exist", `"missing-class" not found`},
+		"storage.volume-node-affinity-conflict": {"data -> pv-data: zone-a", "zone-b"},
+		"storage.pvc-stuck-terminating":         {"kubernetes.io/pvc-protection", "user"},
+		"storage.pv-released-orphan":            {"was bound to apps/old-db", "100Gi"},
+		"storage.default-class-multiple":        {"kaio-gp3 (KAIO)", "legacy-gp2 (foreign)"},
+	} {
+		var buf strings.Builder
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(fixture(t, id, "storage.yaml", nil)); err != nil {
+			t.Fatal(err)
+		}
+		b := buf.String()
+		for _, w := range want {
+			if !strings.Contains(b, strings.ReplaceAll(w, `"`, `\"`)) {
+				t.Errorf("%s: missing %q in %s", id, w, b)
+			}
 		}
 	}
 }

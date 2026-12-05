@@ -192,7 +192,7 @@ Defaults ship **without prices** (prices change and vary by region); without
 - [x] AC4: An `aws-ebs` class with encryption disabled, or static AWS keys anywhere in config, fails validation.
 - [ ] AC5: On a cluster with an expandable CSI (kind + csi-hostpath driver in CI), filling a limited PVC beyond the threshold results in a resize to the next step, never beyond the limit; a PVC without a limit is not resized; a limit above `maxSize` is denied at admission.
 - [ ] AC6: Each doctor rule in §4.3 is covered by a fixture-based unit test; `pvc-pending`, `volume-node-affinity-conflict` (simulated zones on kind), `pv-released-orphan`, and `pvc-stuck-terminating` are covered by e2e eval scenarios (E8–E11).
-- [ ] AC7: KAIO manages the default-class annotation only on its own classes; a foreign default class produces `default-class-multiple` and is not modified.
+- [x] AC7: KAIO manages the default-class annotation only on its own classes; a foreign default class produces `default-class-multiple` and is not modified. *(kind e2e: foreign class untouched; doctor: fixture test.)*
 - [x] AC8: With an existing non-KAIO aws-ebs-csi installation, KAIO skips the driver install and still manages its classes (unit + EKS nightly). *Covered by unit and kind e2e (simulated CSIDriver); the EKS run comes with AC11.*
 - [ ] AC9: The autoresizer ServiceAccount cannot patch anything but PVCs (and Events) and cannot read Secrets (RBAC test).
 - [ ] AC10: No KAIO code path deletes PV/PVC objects (static analysis test on the applier client usage + e2e audit log).
