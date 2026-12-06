@@ -1,0 +1,22 @@
+{{define "content"}}{{with .Data}}
+<form class="filters" method="get" action="/findings">
+  <label>Addon <input type="text" name="addon" value="{{.Addon}}"></label>
+  <label>Minimum severity
+    <select name="minSeverity">
+      {{range .Severities}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+  </label>
+  <label><input type="checkbox" name="security" value="true"{{if .Security}} checked{{end}}> Security rules</label>
+  <button type="submit">Filter</button>
+</form>
+<p>{{.Total}} findings{{if .Total}}, showing {{.From}}–{{.To}}{{end}}.</p>
+{{if .Rows}}
+<table>
+  <thead><tr><th scope="col">Severity</th><th scope="col">Rule</th><th scope="col">Resource</th><th scope="col">Message</th></tr></thead>
+  <tbody>
+  {{range .Rows}}<tr><td>{{template "severity" .Severity}}</td><td><a href="/findings/{{.Ref}}">{{.Rule}}</a></td><td>{{.Resource}}</td><td>{{.Message}}</td></tr>{{end}}
+  </tbody>
+</table>
+{{end}}
+<nav class="pages" aria-label="Pages">{{with .Prev}}<a href="{{.}}">Previous</a>{{end}} {{with .Next}}<a href="{{.}}">Next</a>{{end}}</nav>
+{{end}}{{end}}

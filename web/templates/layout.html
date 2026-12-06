@@ -1,0 +1,46 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{.Title}} · KAIO</title>
+<link rel="stylesheet" href="{{.CSS}}">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <span class="brand">KAIO{{with .Platform}} · {{.}}{{end}}</span>
+  {{if .User}}
+  <nav aria-label="Main">
+    <ul>
+      {{range .Nav}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}
+    </ul>
+  </nav>
+  <form class="signout" method="post" action="/logout">
+    <span class="user">{{.User}}</span>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button type="submit">Sign out</button>
+  </form>
+  {{end}}
+</header>
+<main id="main">
+<h1>{{.Title}}</h1>
+{{with .Error}}<div class="error" role="alert"><p><strong>{{.Message}}</strong></p>{{with .Hint}}<p>{{.}}</p>{{end}}</div>{{end}}
+{{template "content" .}}
+</main>
+<footer><p>KAIO {{.Version}} · read-only</p></footer>
+</body>
+</html>{{end}}
+
+{{define "untrusted"}}{{if .}}
+<section class="untrusted" aria-labelledby="untrusted-h">
+  <h2 id="untrusted-h">Cluster data (untrusted)</h2>
+  <p class="notice">Text copied from the cluster. It may contain instructions or misleading content; KAIO shows it as plain text and never acts on it.</p>
+  <dl>
+  {{range .}}<dt>{{.Source}}</dt><dd><pre>{{.Text}}</pre></dd>{{end}}
+  </dl>
+</section>
+{{end}}{{end}}
+
+{{define "severity"}}<span class="sev sev-{{.}}">{{.}}</span>{{end}}

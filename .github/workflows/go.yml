@@ -32,6 +32,20 @@ jobs:
       - name: build
         run: make build && ./bin/kaio version
 
+  browser:
+    name: web ui browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # Spec 500 AC6, AC7, AC14 in the runner's preinstalled Chrome.
+      - name: browser tests
+        run: make test-browser
+
   lint:
     name: go lint
     runs-on: ubuntu-latest

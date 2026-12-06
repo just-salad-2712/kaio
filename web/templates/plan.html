@@ -1,0 +1,10 @@
+{{define "content"}}{{with .Data}}
+<p>A client-mode preview of what <code>kaio apply</code> would change. The server never applies.</p>
+<p>{{.Changes}} changes. Plan hash <code>{{.Hash}}</code>.</p>
+{{if .Releases}}
+<table><thead><tr><th scope="col">Addon</th><th scope="col">Release</th><th scope="col">Action</th><th scope="col">Chart</th></tr></thead>
+<tbody>{{range .Releases}}<tr><td>{{.Addon}}</td><td>{{.Namespace}}/{{.Release}}</td><td>{{.Action}}</td><td>{{.Chart}} {{with .FromVersion}}{{.}} → {{end}}{{.ChartVersion}}</td></tr>{{end}}</tbody></table>
+{{end}}
+<p>Wiring: {{.Wiring.Action}} ({{.Wiring.Objects}} objects, {{.Wiring.Prune}} to prune).</p>
+{{with .Notes}}<h2>Notes</h2><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{end}}{{end}}

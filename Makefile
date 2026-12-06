@@ -47,6 +47,10 @@ test: ## Run unit tests with the race detector
 e2e: build ## Run the e2e suite against the current kube context (use a disposable kind cluster!)
 	KAIO_BIN=$(CURDIR)/$(BIN_DIR)/kaio go test -tags e2e -count=1 -timeout 30m -v ./test/e2e/...
 
+.PHONY: test-browser
+test-browser: ## Run the Web UI browser tests in headless Chrome (KAIO_CHROME=<path> to pick the binary)
+	go test -tags browser -count=1 -timeout 10m -run TestBrowser ./internal/server/...
+
 .PHONY: cover
 cover: ## Run tests with coverage report
 	go test -race -count=1 -coverprofile=coverage.out ./...
