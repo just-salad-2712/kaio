@@ -135,6 +135,15 @@ before merge · no code without an accepted spec (all beta specs are accepted).
   `GET /ui/login`, `SameSite=Strict` non-`Secure` cookie on loopback, no
   bearer tokens); AC14 is checked by an in-repo script in headless Chrome
   (chromedp) instead of axe-core.
+- **2026-12-06 (M10a, ADR-0020):** releases come from one `v*`-tag workflow:
+  multi-arch image first (signed, SBOM attestation, provenance), then the
+  CLI via goreleaser linked with that digest (checksums signed with a
+  Sigstore bundle, SPDX SBOM per archive, provenance) and the OCI chart
+  with `image.ref` defaulting to the digest (signed, provenance); a verify
+  job runs `docs/user/verify.md`. Provenance uses GitHub artifact
+  attestations (SLSA v1) rather than slsa-github-generator. The chart's
+  `license` field moved to the `artifacthub.io/license` annotation
+  (`helm lint --strict`).
 
 Post-beta items live in [`backlog-v0.2.md`](backlog-v0.2.md).
 
