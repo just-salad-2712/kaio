@@ -1,0 +1,21 @@
+{{define "content"}}{{with .Data}}
+<section aria-labelledby="scan-h">
+  <h2 id="scan-h">Findings</h2>
+  {{with .Scan}}<p>Last scan {{.ID}}, finished {{.FinishedAt.Format "2006-01-02 15:04 MST"}}.</p>{{else}}<p>No stored scan yet: findings come from a live run.</p>{{end}}
+  <ul class="counts">
+    {{range .Counts}}<li><a href="/findings?minSeverity={{.Severity}}">{{template "severity" .Severity}} <span class="n">{{.N}}</span></a></li>{{end}}
+  </ul>
+  <p>{{.Total}} findings from {{.Rules}} rules{{if .RuleErrors}}; {{.RuleErrors}} rules failed{{end}}. <a href="/findings">All findings</a></p>
+</section>
+{{with .Status}}
+<section aria-labelledby="addons-h">
+  <h2 id="addons-h">Addons</h2>
+  <p>Applied {{.AppliedAt}} by KAIO {{.KAIOVersion}}.</p>
+  <table>
+    <thead><tr><th scope="col">Addon</th><th scope="col">Version</th><th scope="col">Namespace</th><th scope="col">Workloads</th><th scope="col">State</th></tr></thead>
+    <tbody>
+    {{range .Addons}}<tr><td>{{.Name}}</td><td>{{.Version}}</td><td>{{.Namespace}}</td><td>{{.WorkloadsReady}}/{{.Workloads}}</td><td>{{if .Ready}}<span class="ok">Ready</span>{{else}}<span class="bad">Not ready</span>{{end}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}{{end}}{{end}}

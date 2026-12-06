@@ -1,0 +1,9 @@
+{{define "content"}}{{with .Data}}
+<form class="filters" method="get" action="/knowledge" role="search">
+  <label>Search <input type="search" name="q" value="{{.Query}}"></label>
+  <button type="submit">Search</button>
+</form>
+{{if .Query}}{{if .Results}}
+<ol class="results">{{range .Results}}<li><h2>{{.Title}}{{with .Section}} — {{.}}{{end}}</h2><p>{{.Snippet}}</p><p class="source">{{.Path}} · {{.Source}}</p></li>{{end}}</ol>
+{{else}}<p>No results.</p>{{end}}{{end}}
+{{end}}{{end}}

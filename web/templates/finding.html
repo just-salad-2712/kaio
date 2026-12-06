@@ -1,0 +1,19 @@
+{{define "content"}}{{with .Data}}{{with .Finding}}
+<dl class="facts">
+  <dt>Rule</dt><dd>{{.ID}}</dd>
+  <dt>Severity</dt><dd>{{template "severity" .Severity}}</dd>
+  {{with .Addon}}<dt>Addon</dt><dd>{{.}}</dd>{{end}}
+  {{with .Resource}}<dt>Resource</dt><dd>{{.Kind}} {{if .Namespace}}{{.Namespace}}/{{end}}{{.Name}}</dd>{{end}}
+</dl>
+<section aria-labelledby="msg-h"><h2 id="msg-h">What KAIO found</h2><p>{{.Message}}</p>
+{{if .Evidence}}<dl>{{range .Evidence}}<dt>{{.Source}}</dt><dd>{{.Text}}</dd>{{end}}</dl>{{end}}</section>
+<section aria-labelledby="fix-h"><h2 id="fix-h">Remediation</h2><p class="pre">{{.Remediation}}</p></section>
+{{end}}
+{{template "untrusted" .Items}}
+{{with .Knowledge}}
+<section aria-labelledby="kb-h"><h2 id="kb-h">{{.Title}}</h2>
+{{range .Sections}}<h3>{{.Heading}}</h3><p class="pre">{{.Body}}</p>{{end}}
+<p class="source">Source: {{.Source}}{{with .Version}} {{.}}{{end}}</p></section>
+{{end}}
+<p><a href="/findings">Back to findings</a></p>
+{{end}}{{end}}

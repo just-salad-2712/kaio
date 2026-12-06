@@ -43,6 +43,9 @@ type Options struct {
 	// OIDC, in oidc mode, adds the browser login and the session-cookie
 	// UI routes (ADR-0019); it is the Authenticator when Auth is nil.
 	OIDC *OIDC
+	// Local, for kaio ui, serves the Web UI to one browser on loopback; it
+	// excludes OIDC.
+	Local *Local
 	// Audit is the primary audit sink (stdout); Ring, when set, also
 	// receives every record and backs the audit API.
 	Audit store.AuditSink
@@ -75,6 +78,17 @@ type Server struct {
 func New(o Options) (*Server, error) {
 	if o.Auth == nil && o.OIDC != nil {
 		o.Auth = o.OIDC
+	}
+	if o.Local != nil {
+		if o.OIDC != nil {
+			return nil, errors.New("server: Local and OIDC exclude each other")
+		}
+		if o.Auth == nil {
+			o.Auth = denyBearer{}
+		}
+		if len(o.AllowedGroups) == 0 {
+			o.AllowedGroups = []string{LocalGroup}
+		}
 	}
 	if o.Backend == nil || o.Knowledge == nil || o.Auth == nil || o.Audit == nil {
 		return nil, errors.New("server: Backend, Knowledge, Auth and Audit are required")
@@ -136,10 +150,15 @@ func (s *Server) routes(mcpSrv *mcp.Server) http.Handler {
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: s.opts.Log})
 	mux.Handle("/mcp", s.chain("/mcp", s.mcpRate, false, withTokenInfo(mcpHandler)))
 	if s.opts.OIDC != nil {
-		mux.Handle("GET /{$}", s.uiChain("/", http.HandlerFunc(s.home)))
 		mux.Handle("GET /login", s.anonChain("/login", s.login))
 		mux.Handle("GET /oauth2/callback", s.anonChain("/oauth2/callback", s.callback))
+	}
+	if s.opts.Local != nil {
+		mux.Handle("GET /ui/login", s.anonChain("/ui/login", s.localLogin))
+	}
+	if s.opts.OIDC != nil || s.opts.Local != nil {
 		mux.Handle("POST /logout", s.anonChain("/logout", s.logout))
+		s.uiRoutes(mux)
 	}
 	// Everything else is authenticated too, so an anonymous client learns
 	// nothing about which paths exist.

@@ -162,6 +162,8 @@ type browser struct {
 	t       *testing.T
 	h       http.Handler
 	cookies map[string]*http.Cookie
+	// plain: kaio ui's loopback cookies (not Secure, SameSite=Strict).
+	plain bool
 }
 
 func (b *browser) do(method, target string, hdr map[string]string) *httptest.ResponseRecorder {
@@ -183,7 +185,11 @@ func (b *browser) do(method, target string, hdr map[string]string) *httptest.Res
 			delete(b.cookies, c.Name)
 			continue
 		}
-		if c.Name != "" && (!c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != "/") {
+		wantSecure, wantSite := true, http.SameSiteLaxMode
+		if b.plain {
+			wantSecure, wantSite = false, http.SameSiteStrictMode
+		}
+		if c.Name != "" && (c.Secure != wantSecure || !c.HttpOnly || c.SameSite != wantSite || c.Path != "/") {
 			b.t.Errorf("cookie %s attributes: %+v", c.Name, c)
 		}
 		b.cookies[c.Name] = c

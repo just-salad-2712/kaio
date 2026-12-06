@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"net"
 	"net/http"
 	"slices"
@@ -101,23 +100,63 @@ func unseal(aead cipher.AEAD, name, value string, v any) error {
 }
 
 func setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
+	http.SetCookie(w, newCookie(name, value, maxAge))
+}
+
+func newCookie(name, value string, maxAge time.Duration) *http.Cookie {
 	c := &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
 	if maxAge < 0 {
 		c.MaxAge = -1
 	} else {
 		c.MaxAge = int(maxAge.Seconds())
 	}
+	return c
+}
+
+// uiCookies names and seals the session and CSRF cookies of one mode.
+type uiCookies struct {
+	aead          cipher.AEAD
+	session, csrf string
+	// plainHTTP is set only for kaio ui on loopback, which serves plain
+	// HTTP: its cookies cannot be Secure.
+	plainHTTP bool
+	// signIn is the 401 page's link and text.
+	signIn, signInText string
+}
+
+func (u uiCookies) set(w http.ResponseWriter, name, value string, maxAge time.Duration) {
+	c := newCookie(name, value, maxAge)
+	if u.plainHTTP {
+		// kaio ui serves plain HTTP on 127.0.0.1 only (spec 500 §4.5), where
+		// not every browser stores a Secure cookie; HttpOnly and
+		// SameSite=Strict still hold.
+		c = &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: c.MaxAge, HttpOnly: true, SameSite: http.SameSiteStrictMode} //nolint:gosec // G124: loopback plain HTTP, see above
+	}
 	http.SetCookie(w, c)
 }
 
+// uiCookies returns the cookies of the UI's mode: oidc or local.
+func (s *Server) uiCookies() (uiCookies, error) {
+	if l := s.opts.Local; l != nil {
+		return uiCookies{aead: l.aead, session: LocalSessionCookie, csrf: LocalCSRFCookie, plainHTTP: true,
+			signInText: "Open the link kaio ui printed. Each link works once; restart kaio ui for a new one."}, nil
+	}
+	st, err := s.opts.OIDC.state()
+	if err != nil {
+		return uiCookies{}, err
+	}
+	return uiCookies{aead: st.aead, session: SessionCookie, csrf: CSRFCookie, signIn: "/login",
+		signInText: "Sign in with your identity provider to view KAIO."}, nil
+}
+
 // currentSession returns the valid session of r, if any.
-func (s *Server) currentSession(r *http.Request, aead cipher.AEAD) (session, bool) {
-	c, err := r.Cookie(SessionCookie)
+func (s *Server) currentSession(r *http.Request, ck uiCookies) (session, bool) {
+	c, err := r.Cookie(ck.session)
 	if err != nil {
 		return session{}, false
 	}
 	var ss session
-	if unseal(aead, SessionCookie, c.Value, &ss) != nil {
+	if unseal(ck.aead, ck.session, c.Value, &ss) != nil {
 		return session{}, false
 	}
 	now := s.opts.Now()
@@ -144,20 +183,20 @@ func (s *Server) uiChain(route string, h http.Handler) http.Handler {
 		start := s.opts.Now()
 		rec := &statusRecorder{ResponseWriter: w, code: http.StatusOK}
 		defer func() { m.observe(route, r.Method, rec.code, s.opts.Now().Sub(start)) }()
-		st, err := s.opts.OIDC.state()
+		ck, err := s.uiCookies()
 		if err != nil {
 			page(rec, http.StatusServiceUnavailable, "Sign-in unavailable", "The identity provider has not been reached yet. Try again shortly.", "")
 			return
 		}
-		ss, ok := s.currentSession(r, st.aead)
+		ss, ok := s.currentSession(r, ck)
 		if !ok {
 			reason := "missing"
-			if _, err := r.Cookie(SessionCookie); err == nil {
+			if _, err := r.Cookie(ck.session); err == nil {
 				reason = "invalid"
-				setCookie(rec, SessionCookie, "", -1)
+				ck.set(rec, ck.session, "", -1)
 			}
 			m.authFailures.WithLabelValues(reason).Inc()
-			page(rec, http.StatusUnauthorized, "Sign in", "Sign in with your identity provider to view KAIO.", "/login")
+			page(rec, http.StatusUnauthorized, "Sign in", ck.signInText, ck.signIn)
 			return
 		}
 		id := Identity{Name: ss.User, Groups: ss.Groups}
@@ -176,15 +215,15 @@ func (s *Server) uiChain(route string, h http.Handler) http.Handler {
 		now := s.opts.Now()
 		if now.Sub(time.Unix(ss.Seen, 0)) >= seenEvery {
 			ss.Seen = now.Unix()
-			if v, err := seal(st.aead, SessionCookie, ss); err == nil {
-				setCookie(rec, SessionCookie, v, SessionAbsolute)
+			if v, err := seal(ck.aead, ck.session, ss); err == nil {
+				ck.set(rec, ck.session, v, SessionAbsolute)
 			}
 		}
 		token := ""
-		if c, err := r.Cookie(CSRFCookie); err == nil && len(c.Value) >= 32 {
+		if c, err := r.Cookie(ck.csrf); err == nil && len(c.Value) >= 32 {
 			token = c.Value
 		} else if token, err = randomToken(); err == nil {
-			setCookie(rec, CSRFCookie, token, SessionAbsolute)
+			ck.set(rec, ck.csrf, token, SessionAbsolute)
 		}
 		ctx := context.WithValue(context.WithValue(r.Context(), identityKey{}, id), csrfKey{}, token)
 		h.ServeHTTP(rec, r.WithContext(ctx))
@@ -308,7 +347,12 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 // logout clears the session; it needs the CSRF double-submit token.
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	start := s.opts.Now()
-	c, err := r.Cookie(CSRFCookie)
+	ck, err := s.uiCookies()
+	if err != nil {
+		page(w, http.StatusServiceUnavailable, "Sign-out unavailable", "Try again shortly.", "")
+		return
+	}
+	c, err := r.Cookie(ck.csrf)
 	sent := r.Header.Get("X-CSRF-Token")
 	if sent == "" {
 		sent = r.PostFormValue("csrf")
@@ -317,14 +361,12 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusForbidden, "Sign-out refused", "The request was not sent from KAIO. Reload the page and try again.", "")
 		return
 	}
-	if st, err := s.opts.OIDC.state(); err == nil {
-		if ss, ok := s.currentSession(r, st.aead); ok {
-			s.auditLogin(r.Context(), Identity{Name: ss.User}, "logout", store.AuditSuccess, "", start)
-		}
+	if ss, ok := s.currentSession(r, ck); ok {
+		s.auditLogin(r.Context(), Identity{Name: ss.User}, "logout", store.AuditSuccess, "", start)
 	}
-	setCookie(w, SessionCookie, "", -1)
-	setCookie(w, CSRFCookie, "", -1)
-	page(w, http.StatusOK, "Signed out", "You are signed out of KAIO.", "/login")
+	ck.set(w, ck.session, "", -1)
+	ck.set(w, ck.csrf, "", -1)
+	page(w, http.StatusOK, "Signed out", "You are signed out of KAIO.", ck.signIn)
 }
 
 func (s *Server) auditLogin(ctx context.Context, id Identity, command string, res store.AuditResult, code string, start time.Time) {
@@ -335,33 +377,4 @@ func (s *Server) auditLogin(ctx context.Context, id Identity, command string, re
 	if err := s.audit.Write(context.WithoutCancel(ctx), ev); err != nil {
 		s.opts.Log.Error("audit write failed", "error", err)
 	}
-}
-
-// home is the signed-in landing page until the Web UI arrives (M9).
-func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	id, _ := identityFrom(r.Context())
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = homePage.Execute(w, struct{ User, CSRF string }{id.Name, csrfToken(r.Context())})
-}
-
-var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>{{.Title}} · KAIO</title></head>
-<body><main><h1>{{.Title}}</h1><p>{{.Text}}</p>{{if .Link}}<p><a href="{{.Link}}">Sign in</a></p>{{end}}</main></body></html>
-`))
-
-var homePage = template.Must(template.New("home").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>KAIO</title></head>
-<body><main><h1>KAIO</h1><p>Signed in as {{.User}}.</p>
-<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Sign out</button></form>
-</main></body></html>
-`))
-
-// page writes a minimal HTML page; text is escaped.
-func page(w http.ResponseWriter, status int, title, text, link string) {
-	if rec, ok := w.(*statusRecorder); ok && status >= 400 {
-		rec.errCode = http.StatusText(status)
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	_ = pageTmpl.Execute(w, struct{ Title, Text, Link string }{title, text, link})
 }

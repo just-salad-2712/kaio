@@ -1,0 +1,14 @@
+{{define "content"}}{{with .Data}}
+<p>Recommendations from the <code>cost.*</code> rules (spec 230 §4.5). KAIO changes nothing; estimates use the prices in <code>kaio.yaml</code>.</p>
+{{if .Totals}}<ul class="counts">{{range .Totals}}<li><span class="n">{{.Amount}}</span> {{.Currency}}/month</li>{{end}}</ul>{{end}}
+{{if .Namespaces}}
+<h2>By namespace</h2>
+<table><thead><tr><th scope="col">Namespace</th><th scope="col">Recommendations</th><th scope="col">Estimated savings</th></tr></thead>
+<tbody>{{range .Namespaces}}<tr><td>{{.Name}}</td><td>{{.N}}</td><td>{{.Savings}}</td></tr>{{end}}</tbody></table>
+{{end}}
+{{if .Rows}}
+<h2>Recommendations</h2>
+<table><thead><tr><th scope="col">Rule</th><th scope="col">Resource</th><th scope="col">Estimated savings</th><th scope="col">Message</th></tr></thead>
+<tbody>{{range .Rows}}<tr><td><a href="/findings/{{.Ref}}">{{.Rule}}</a></td><td>{{.Resource}}</td><td>{{.Savings}}</td><td>{{.Message}}</td></tr>{{end}}</tbody></table>
+{{else}}<p>No recommendations.</p>{{end}}
+{{end}}{{end}}

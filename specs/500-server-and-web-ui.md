@@ -123,7 +123,11 @@ the NetworkPolicy (amended 2026-12-05, M8b).
 severity) · Findings (filter by addon/severity/area) · Finding detail
 (evidence, remediation, knowledge doc, untrusted cluster text visibly marked)
 · Plan preview (client-mode diff) · Knowledge search · Audit log (viewer sees
-records without argument values).
+records without argument values) · Savings (`cost.*` findings with KAIO's
+own monthly estimates, summed per currency and namespace; spec 230 §4.5).
+Pages are plain HTML forms and links with no JavaScript: filters are GET
+forms, pagination is links (amended 2026-12-06, M9: no htmx is vendored,
+see `web/static/VENDOR.md`; the Savings view comes from spec 230).
 
 ### 4.4 Authentication & authorization
 - **`oidc` mode (UI + API):** Authorization Code + PKCE; ID token validated
@@ -143,7 +147,11 @@ records without argument values).
   otherwise 403. Empty `allowedGroups` is a configuration error (no implicit allow-all).
 - **Local mode:** `kaio ui` runs the same server on the user's machine using
   their kubeconfig, bound to `127.0.0.1` only, with a random one-time token in
-  the printed URL exchanged for a session cookie.
+  the printed URL exchanged for a session cookie. The token is single-use
+  and expires after 5 minutes; `GET /ui/login?token=` redeems it. The
+  session cookie is `HttpOnly`, `SameSite=Strict` and, because the
+  loopback listener is plain HTTP, not `Secure`; bearer tokens are refused
+  in local mode (amended 2026-12-06, M9).
 - CSRF: double-submit token on every state-changing request (login/logout).
 
 ### 4.5 Transport & headers
@@ -172,7 +180,7 @@ records without argument values).
   `html/template` escaping, inside visually marked blocks; never as HTML.
 - **CSRF/clickjacking:** CSRF tokens, `frame-ancestors 'none'`.
 - **Session security:** encrypted cookies, rotation on login, idle/absolute timeouts.
-- **Supply chain:** no npm; htmx vendored with recorded hash; image distroless + signed.
+- **Supply chain:** no npm and no JavaScript in the UI (amended 2026-12-06, M9: htmx is not needed, so nothing is vendored); image distroless + signed.
 - **Threat model:** STRIDE analysis for the server is part of spec 400.
 
 ## 6. Acceptance Criteria
@@ -181,15 +189,15 @@ records without argument values).
 - [x] AC3: Every UI page, API route, and `/mcp` returns 401 without credentials, and 403 for an authenticated identity outside `allowedGroups` (M8b: API, `/mcp` and every other path; UI pages re-checked in M9).
 - [x] AC4: Config with `server.enabled: true` and empty `auth.allowedGroups` fails validation with `E_SERVER_AUTH`, in either auth mode (amended 2026-12-05, M8a: `allowedGroups` moved from `auth.oidc` to `auth`, which also serves `kubernetes` mode).
 - [x] AC5: OIDC login with a mock IdP succeeds; tokens with wrong audience, issuer, nonce, or expired are rejected.
-- [ ] AC6: All responses carry the headers in §4.5; CSP blocks an injected inline script (browser test).
-- [ ] AC7: An event containing `<script>` and injection text renders escaped inside a marked untrusted block (E6 in browser).
+- [x] AC6: All responses carry the headers in §4.5; CSP blocks an injected inline script (browser test).
+- [x] AC7: An event containing `<script>` and injection text renders escaped inside a marked untrusted block (E6 in browser).
 - [x] AC8: No response, log line, metric label, or audit record contains canary Secret values, session cookies, or bearer tokens (E7 extended; M8c: API, `/mcp`, logs and metrics on kind; session cookies re-checked in M9).
 - [x] AC9: MCP over `/mcp` passes the spec 300 contract tests with bearer auth.
 - [x] AC10: Plain HTTP is refused when bound to a non-loopback address.
-- [ ] AC11: `kaio ui` binds only to 127.0.0.1; the one-time token works once and then expires.
+- [x] AC11: `kaio ui` binds only to 127.0.0.1; the one-time token works once and then expires.
 - [x] AC12: Rate limits return 429 with `Retry-After` when exceeded.
 - [x] AC13: Container runs as non-root with read-only root filesystem and no capabilities (pod spec test + Kyverno `restricted` policies pass; amended 2026-12-05, M8c: the kind e2e runs the pods in a namespace enforcing the `restricted` Pod Security Standard, which checks the same controls without installing Kyverno).
-- [ ] AC14: Web UI pages meet WCAG 2.1 AA color contrast and are keyboard navigable (automated axe check).
+- [x] AC14: Web UI pages meet WCAG 2.1 AA color contrast and are keyboard navigable (automated check in headless Chrome; amended 2026-12-06, M9: an in-repo script checks contrast of every rendered text against its painted background in light and dark schemes, `lang`, landmarks, headings, labels and names, and Tab order with a visible focus ring, instead of vendoring axe-core; `web/css_test.go` also checks the palette).
 - [x] AC15: The server identity can write only `leases` and `configmaps` in `kaio-system`; any write elsewhere is denied (SubjectAccessReview matrix test).
 - [ ] AC16: With NetworkPolicy enforced (kind + Calico in CI), egress to any destination other than DNS, API server, Prometheus, and the configured IdP fails.
 - [x] AC17: A scan producing > 2 MiB of findings is stored in multiple chunks ≤ 512 KiB, read back losslessly, and only the last 3 scans remain.
