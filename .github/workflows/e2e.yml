@@ -81,7 +81,7 @@ jobs:
           [[ -n $digest ]] || { echo "no chart digest"; exit 1; }
           keys="$RUNNER_TEMP/cosign" && mkdir -p "$keys"
           (cd "$keys" && COSIGN_PASSWORD="" cosign generate-key-pair)
-          COSIGN_PASSWORD="" cosign sign --yes --tlog-upload=false --allow-http-registry --key "$keys/cosign.key" "localhost:5001/charts/kaio-server@${digest}"
+          COSIGN_PASSWORD="" cosign sign --yes --use-signing-config=false --tlog-upload=false --allow-http-registry --key "$keys/cosign.key" "localhost:5001/charts/kaio-server@${digest}"
           echo "KAIO_E2E_CHART=oci://localhost:5001/charts/kaio-server" >> "$GITHUB_ENV"
           echo "KAIO_E2E_CHART_VERSION=0.0.0-e2e" >> "$GITHUB_ENV"
           echo "KAIO_E2E_COSIGN_PUB=$keys/cosign.pub" >> "$GITHUB_ENV"
