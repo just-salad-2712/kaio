@@ -158,7 +158,7 @@ templates) as values, so a Helm source in Argo CD would deploy tags.*
 - [x] AC6: A config or chart output containing secret material fails with `E_SECRET_IN_CONFIG` / `E_SECRET_IN_OUTPUT` / `E_RENDER_SECRET` and writes no files.
 - [x] AC7: `--verify-artifacts` fails with `E_ARTIFACT_DIGEST` when a chart digest differs from the matrix.
 - [x] AC8: `--format manifests` output contains only digest-referenced images and applies cleanly with `kubectl apply --server-side` on kind.
-- [ ] AC9: The kaio-server chart installs via `helm install oci://…` and via an Argo CD Application; `cosign verify` succeeds on the published chart.
+- [x] AC9: The kaio-server chart installs via `helm install oci://…` and via an Argo CD Application; `cosign verify` succeeds on the published chart. *(amended 2026-12-06, M10c: kind e2e packages the chart like a release, pushes it to a local OCI registry, verifies a signature made with a per-run key, then installs it with `helm install oci://` and with an Argo CD v3.6 Application from that registry; the keyless signature of the published chart is verified by the release workflow's `verify` job, ADR-0020.)*
 - [x] AC10: `kaio doctor` reports `gitops.argocd-app-health-disabled` when the Argo CD Application health check is not configured.
 
 ## 7. Alternatives considered
