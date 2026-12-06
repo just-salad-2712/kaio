@@ -29,6 +29,12 @@ env:
   KIND_NODE_IMAGE: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
   # Local registry for the kaio-server image built from this commit.
   REGISTRY_IMAGE: docker.io/library/registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e
+  # Argo CD core install for spec 210 AC9: manifest pinned by checksum,
+  # its images rewritten to digests.
+  ARGOCD_MANIFEST_URL: https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.4/manifests/core-install.yaml
+  ARGOCD_MANIFEST_SHA256: 949354c9682e0cfb4b307ba6bc3d7e6d366fe9b7bdafeceae35328433fed3bfc
+  ARGOCD_IMAGE: quay.io/argoproj/argocd:v3.6.4@sha256:49f36ec5292e8009ef43e6404bdc123d59c0d52f992f9a6c9ec85e011a735121
+  ARGOCD_REDIS_IMAGE: public.ecr.aws/docker/library/redis:8.10.1-alpine@sha256:ef216d85ec44f4fdf7c0e6df2d1757a4734ed32fbb278cabd3181b5a27353b79
 
 jobs:
   kind:
@@ -62,6 +68,35 @@ jobs:
           docker push localhost:5001/kaio:e2e
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' localhost:5001/kaio:e2e | cut -d@ -f2)
           echo "KAIO_E2E_SERVER_IMAGE=localhost:5001/kaio@${digest}" >> "$GITHUB_ENV"
+      - name: kaio-server chart in the local OCI registry
+        # Spec 210 AC9: packaged like a release (ADR-0020) and signed with a
+        # key pair made for this run only (keyless needs a release identity).
+        run: |
+          make e2e-tools
+          echo "$PWD/bin/tools/release" >> "$GITHUB_PATH"
+          export PATH="$PWD/bin/tools/release:$PATH"
+          make chart-package CHART_VERSION=0.0.0-e2e CHART_IMAGE="$KAIO_E2E_SERVER_IMAGE"
+          helm push bin/charts/kaio-server-0.0.0-e2e.tgz oci://localhost:5001/charts --plain-http 2>&1 | tee "$RUNNER_TEMP/helm-push.log"
+          digest=$(grep -oE 'sha256:[0-9a-f]{64}' "$RUNNER_TEMP/helm-push.log" | head -1)
+          [[ -n $digest ]] || { echo "no chart digest"; exit 1; }
+          keys="$RUNNER_TEMP/cosign" && mkdir -p "$keys"
+          (cd "$keys" && COSIGN_PASSWORD="" cosign generate-key-pair)
+          COSIGN_PASSWORD="" cosign sign --yes --use-signing-config=false --tlog-upload=false --allow-http-registry --key "$keys/cosign.key" "localhost:5001/charts/kaio-server@${digest}"
+          echo "KAIO_E2E_CHART=oci://localhost:5001/charts/kaio-server" >> "$GITHUB_ENV"
+          echo "KAIO_E2E_CHART_VERSION=0.0.0-e2e" >> "$GITHUB_ENV"
+          echo "KAIO_E2E_COSIGN_PUB=$keys/cosign.pub" >> "$GITHUB_ENV"
+          # Pods reach the registry at its address on the kind network.
+          ip=$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' kind-registry)
+          echo "KAIO_E2E_REGISTRY_IN_CLUSTER=${ip}:5000" >> "$GITHUB_ENV"
+      - name: Argo CD manifest
+        run: |
+          m="$RUNNER_TEMP/argocd-core.yaml"
+          curl -sfL -o "$m" "$ARGOCD_MANIFEST_URL"
+          echo "${ARGOCD_MANIFEST_SHA256}  $m" | sha256sum --check
+          sed -i -e "s#image: quay.io/argoproj/argocd:v3.6.4#image: ${ARGOCD_IMAGE}#" \
+                 -e "s#image: public.ecr.aws/docker/library/redis:8.10.1-alpine#image: ${ARGOCD_REDIS_IMAGE}#" "$m"
+          if grep -E 'image: ' "$m" | grep -v '@sha256:'; then echo "unpinned image"; exit 1; fi
+          echo "KAIO_E2E_ARGOCD_MANIFEST=$m" >> "$GITHUB_ENV"
       - name: e2e
         run: make e2e
         env:
@@ -75,3 +110,4 @@ jobs:
           kubectl get clusterissuers,certificates -A -o wide || true
           kubectl -n kaio-system describe pods -l app.kubernetes.io/name=kaio-server || true
           kubectl -n kaio-system logs -l app.kubernetes.io/name=kaio-server --tail=80 || true
+          kubectl -n argocd get applications -o yaml || true

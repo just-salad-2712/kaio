@@ -84,6 +84,12 @@ CHART_IMAGE   ?= ghcr.io/just-salad-2712/kaio@sha256:000000000000000000000000000
 chart-package: $(HELM) ## Lint and package charts/kaio-server into bin/charts
 	HELM=$(HELM) hack/release/package-chart.sh $(CHART_VERSION) $(CHART_IMAGE) $(BIN_DIR)/charts
 
+.PHONY: e2e-tools
+e2e-tools: $(COSIGN) $(HELM) ## Install the pinned helm and cosign the e2e suite uses
+	@mkdir -p $(RELEASE_PATH)
+	ln -sf $(COSIGN) $(RELEASE_PATH)/cosign
+	ln -sf $(HELM) $(RELEASE_PATH)/helm
+
 .PHONY: threat-check
 threat-check: ## Release gate (spec 400 AC3): every AC the threat model cites is verified
 	KAIO_RELEASE_CHECK=1 go test -count=1 -run TestThreatsVerified ./internal/doclint/
