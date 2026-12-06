@@ -84,6 +84,10 @@ CHART_IMAGE   ?= ghcr.io/just-salad-2712/kaio@sha256:000000000000000000000000000
 chart-package: $(HELM) ## Lint and package charts/kaio-server into bin/charts
 	HELM=$(HELM) hack/release/package-chart.sh $(CHART_VERSION) $(CHART_IMAGE) $(BIN_DIR)/charts
 
+.PHONY: threat-check
+threat-check: ## Release gate (spec 400 AC3): every AC the threat model cites is verified
+	KAIO_RELEASE_CHECK=1 go test -count=1 -run TestThreatsVerified ./internal/doclint/
+
 .PHONY: release-snapshot
 release-snapshot: release-tools ## Dry-run the release: CLI archives, SBOMs, multi-arch image, chart (no signing, no publishing)
 	PATH=$(RELEASE_PATH):$$PATH KAIO_SERVER_IMAGE=$(CHART_IMAGE) $(GORELEASER) release --snapshot --clean --skip=sign,publish
@@ -97,7 +101,7 @@ test: ## Run unit tests with the race detector
 
 .PHONY: e2e
 e2e: build ## Run the e2e suite against the current kube context (use a disposable kind cluster!)
-	KAIO_BIN=$(CURDIR)/$(BIN_DIR)/kaio go test -tags e2e -count=1 -timeout 30m -v ./test/e2e/...
+	KAIO_BIN=$(CURDIR)/$(BIN_DIR)/kaio go test -tags e2e -count=1 -timeout 45m -v ./test/e2e/...
 
 .PHONY: test-browser
 test-browser: ## Run the Web UI browser tests in headless Chrome (KAIO_CHROME=<path> to pick the binary)

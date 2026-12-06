@@ -16,10 +16,10 @@ Every platform team rebuilds the same glue: install order, version compatibility
 - **AI-ready, safely** — `kaio mcp serve` exposes read-only tools by default; writes require an approved plan.
 - **Air-gap friendly** — private registries, chart mirrors, digest pinning.
 
-## Quick look (planned)
+## Quick look
 
 ```yaml
-# kaio.yaml
+# kaio.yaml (kaio init writes a commented one)
 apiVersion: kaio.io/v1alpha1
 kind: Platform
 metadata:
@@ -28,17 +28,21 @@ spec:
   profile: production
   addons:
     cert-manager: { enabled: true }
-    istio:        { enabled: true, mode: ambient }
+    monitoring:   { enabled: true }
     keda:         { enabled: true }
-    monitoring:   { enabled: true, loki: true }
+    kyverno:      { enabled: true }
 ```
 
 ```bash
-kaio plan     # show what will change
-kaio apply    # apply in dependency order
-kaio doctor   # health + misconfiguration checks
-kaio mcp serve # read-only MCP server for AI assistants (stdio)
+kaio plan       # show what will change
+kaio apply      # apply in dependency order, with wiring
+kaio doctor     # health + misconfiguration checks
+kaio mcp serve  # read-only MCP server for AI assistants (stdio)
+kaio ui         # read-only Web UI on 127.0.0.1
 ```
+
+Start with the [quickstart](docs/quickstart.md) (tested in CI on kind);
+verify downloads with [docs/user/verify.md](docs/user/verify.md).
 
 ## How this project is built
 

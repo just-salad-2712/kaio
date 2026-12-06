@@ -4,7 +4,7 @@ title: kaio-server and read-only Web UI (beta)
 status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-001, spec-200, spec-300, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0017, ADR-0018, ADR-0019]
+related: [spec-001, spec-200, spec-300, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0017, ADR-0018, ADR-0019, spec-400]
 personas: [P1, P2, P3, P4]
 use_cases: [UC4, UC6, UC7, UC8, UC9, UC13]
 ---

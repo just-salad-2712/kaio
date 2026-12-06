@@ -4,7 +4,7 @@ title: MCP server (read-only tier)
 status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-001, spec-100, spec-200, ADR-0006]
+related: [spec-001, spec-100, spec-200, ADR-0006, spec-400]
 personas: [P3, P4]
 use_cases: [UC7, UC8, UC9]
 ---

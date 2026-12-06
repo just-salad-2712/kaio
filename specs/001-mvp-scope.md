@@ -195,7 +195,7 @@ flag (doctor only reads, so evaluating at another time changes nothing):
 
 **Release**
 - [ ] AC17: Release artifacts include cosign signatures, SPDX SBOM, and SLSA provenance that verify with documented commands.
-- [ ] AC18: The quickstart doc runs end-to-end in CI on kind.
+- [x] AC18: The quickstart doc runs end-to-end in CI on kind (`docs/quickstart.md`, run block by block by `test/e2e/quickstart_test.go`).
 
 ## 7. Alternatives considered
 - Istio in MVP: high value but large surface (modes, CA, upgrades); deferred to keep depth.
