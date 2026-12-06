@@ -85,20 +85,7 @@ func TestServer(t *testing.T) {
 	})
 
 	step("kaio-system enforces the restricted Pod Security Standard (500-AC13)", func(t *testing.T) {
-		// Earlier tests uninstall addons; their namespaces may still be
-		// terminating, and nothing can be created in them until they go.
-		e.eventually("no terminating namespaces", func(ctx context.Context) (bool, error) {
-			nss := &corev1.NamespaceList{}
-			if err := e.c.List(ctx, nss); err != nil {
-				return false, err
-			}
-			for _, n := range nss.Items {
-				if n.DeletionTimestamp != nil {
-					return false, fmt.Errorf("namespace %s is terminating", n.Name)
-				}
-			}
-			return true, nil
-		})
+		e.waitNoTerminatingNamespaces()
 		ns := &corev1.Namespace{}
 		err := e.c.Get(ctx, client.ObjectKey{Name: systemNS}, ns)
 		if apierrors.IsNotFound(err) {
@@ -554,4 +541,22 @@ func (e *env) canAs(t *testing.T, user string, groups []string, verb, group, res
 		t.Fatal(err)
 	}
 	return out.Status.Allowed
+}
+
+// waitNoTerminatingNamespaces waits for the namespaces earlier tests
+// uninstalled: nothing can be created in a terminating namespace.
+func (e *env) waitNoTerminatingNamespaces() {
+	e.t.Helper()
+	e.eventually("no terminating namespaces", func(ctx context.Context) (bool, error) {
+		nss := &corev1.NamespaceList{}
+		if err := e.c.List(ctx, nss); err != nil {
+			return false, err
+		}
+		for _, n := range nss.Items {
+			if n.DeletionTimestamp != nil {
+				return false, fmt.Errorf("namespace %s is terminating", n.Name)
+			}
+		}
+		return true, nil
+	})
 }

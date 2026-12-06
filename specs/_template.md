@@ -24,6 +24,9 @@ What hurts today, and for whom?
 User-facing behavior first (CLI, config, MCP tools), then design.
 
 ## 5. Security considerations
+<!-- Adds a network listener, credential or trust boundary? Add spec-400 to
+     `related` and a row to its threat table. Otherwise add
+     `security_surface: none` to the front matter (internal/doclint). -->
 - What data does this touch? Can it expose Secrets or environment details?
 - RBAC permissions required (minimum)?
 - MCP exposure: read-only or write? Audit log fields?

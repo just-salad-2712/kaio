@@ -78,6 +78,13 @@ integrity · A7 users' local runbooks.
 ### 4.5 Process
 - Threat model is reviewed for every spec that adds a trust boundary,
   credential, or network listener (the spec template's Security section links here).
+  Every feature spec (100 and up) lists `spec-400` in `related` unless its
+  front matter says `security_surface: none` (amended 2026-12-06, M10b:
+  the doc lint needs a rule it can check).
+- `internal/doclint` checks this table: every cited `NNN-ACk` exists and
+  every cited CI control exists in the repo (Actions pinned by SHA with
+  read-only default tokens; gitleaks in pre-commit and CI). `make
+  threat-check` additionally requires every cited AC to be ticked.
 - Security findings from reviews or reports are tracked as GitHub Security
   Advisories; beta exit requires zero open high/critical (ADR-0007).
 
@@ -85,9 +92,9 @@ integrity · A7 users' local runbooks.
 This spec *is* the security consideration; it introduces no new surface.
 
 ## 6. Acceptance Criteria
-- [ ] AC1: Every threat T1–T20 references at least one acceptance criterion or CI control that exists in the repo (doc lint check).
-- [ ] AC2: Each spec that adds a network listener, credential, or trust boundary links to this spec in `related` (doc lint check).
-- [ ] AC3: Before tagging any beta, a checklist run confirms all "Verified by" items pass in CI (release skill step).
+- [x] AC1: Every threat T1–T20 references at least one acceptance criterion or CI control that exists in the repo (doc lint check).
+- [x] AC2: Each spec that adds a network listener, credential, or trust boundary links to this spec in `related` (doc lint check).
+- [x] AC3: Before tagging any beta, a checklist run confirms all "Verified by" items pass in CI (release skill step: `make threat-check`).
 
 ## 7. Alternatives considered
 - LINDDUN/PASTA: heavier; STRIDE is sufficient for this scope and familiar to reviewers.

@@ -4,7 +4,7 @@ title: Addon interface, dependency graph, wiring & lifecycle engine
 status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-001, spec-100, ADR-0005, ADR-0006, ADR-0012]
+related: [spec-001, spec-100, ADR-0005, ADR-0006, ADR-0012, spec-400]
 personas: [P1, P2, P3]
 use_cases: [UC1, UC2, UC3, UC5, UC7]
 ---
