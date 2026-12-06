@@ -23,6 +23,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
 )
@@ -103,9 +104,32 @@ func TestChartOCI(t *testing.T) {
 		e.waitNoTerminatingNamespaces()
 		e.createNamespace("argocd")
 		run(t, "kubectl", "apply", "--server-side", "--namespace", "argocd", "-f", manifest)
+		// Later tests need every namespace gone: drop Applications (and a
+		// finalizer a stopped controller would never remove), then Argo CD.
 		t.Cleanup(func() {
-			_ = exec.CommandContext(context.Background(), "kubectl", "delete", "--namespace", "argocd", "--ignore-not-found", "--wait=false", "-f", manifest).Run()
+			ctx := context.Background()
+			apps := &unstructured.UnstructuredList{}
+			apps.SetAPIVersion("argoproj.io/v1alpha1")
+			apps.SetKind("ApplicationList")
+			if err := e.c.List(ctx, apps, client.InNamespace("argocd")); err == nil {
+				for i := range apps.Items {
+					a := &apps.Items[i]
+					_ = e.c.Delete(ctx, a)
+					_ = e.c.Patch(ctx, a, client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`)))
+				}
+			}
+			_ = exec.CommandContext(ctx, "kubectl", "delete", "--namespace", "argocd", "--ignore-not-found", "--timeout=3m", "-f", manifest).Run()
 			e.deleteNamespace("argocd")
+			e.deleteNamespace(argoNS)
+			e.eventuallyLong("Argo CD namespaces deleted", 5*time.Minute, func(ctx context.Context) (bool, error) {
+				for _, n := range []string{"argocd", argoNS} {
+					err := e.c.Get(ctx, client.ObjectKey{Name: n}, &corev1.Namespace{})
+					if !apierrors.IsNotFound(err) {
+						return false, &waitErr{"namespace " + n + " still exists"}
+					}
+				}
+				return true, nil
+			})
 		})
 		e.eventually("argocd-repo-server Available", e.deploymentAvailableNamed("argocd", "argocd-repo-server"))
 		e.tlsSecret(argoNS)
@@ -121,12 +145,30 @@ func TestChartOCI(t *testing.T) {
 		if err := e.c.Create(context.Background(), repo); err != nil {
 			t.Fatal(err)
 		}
+		// The core install has no default project (argocd-server makes it):
+		// a project limited to this registry, namespace and the chart's
+		// cluster-scoped kinds.
+		project := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "argoproj.io/v1alpha1", "kind": "AppProject",
+			"metadata": map[string]any{"name": "kaio", "namespace": "argocd"},
+			"spec": map[string]any{
+				"sourceRepos":  []any{registry + "/charts"},
+				"destinations": []any{map[string]any{"server": "https://kubernetes.default.svc", "namespace": argoNS}},
+				"clusterResourceWhitelist": []any{
+					map[string]any{"group": "rbac.authorization.k8s.io", "kind": "ClusterRole"},
+					map[string]any{"group": "rbac.authorization.k8s.io", "kind": "ClusterRoleBinding"},
+				},
+			},
+		}}
+		if err := e.c.Create(context.Background(), project); err != nil {
+			t.Fatal(err)
+		}
 		app := &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "argoproj.io/v1alpha1", "kind": "Application",
 			"metadata": map[string]any{"name": "kaio-server", "namespace": "argocd",
 				"finalizers": []any{"resources-finalizer.argocd.argoproj.io"}},
 			"spec": map[string]any{
-				"project": "default",
+				"project": "kaio",
 				"source": map[string]any{
 					"repoURL": registry + "/charts", "chart": "kaio-server", "targetRevision": version,
 					"helm": map[string]any{"valuesObject": map[string]any{"replicas": int64(1), "config": cfg}},
@@ -164,7 +206,6 @@ func TestChartOCI(t *testing.T) {
 			err := e.c.Get(ctx, client.ObjectKeyFromObject(app), app.DeepCopy())
 			return apierrors.IsNotFound(err), err
 		})
-		e.deleteNamespace(argoNS)
 	})
 }
 
