@@ -13,12 +13,23 @@ LDFLAGS  := -s -w \
 
 GOLANGCI_LINT_VERSION ?= v2.15.0
 GOVULNCHECK_VERSION   ?= v1.10.0
+# Release tools (ADR-0020), installed with go install (checksum-verified).
+GORELEASER_VERSION    ?= v2.20.4
+COSIGN_VERSION        ?= v3.1.6
+SYFT_VERSION          ?= v1.57.2
+HELM_VERSION          ?= v4.3.2
 
 # Tools are built with the project toolchain (go.mod `toolchain`) so they
 # understand the targeted Go version.
 GO_TOOLCHAIN  := $(shell go env GOVERSION)
 TOOLS_DIR     := $(CURDIR)/$(BIN_DIR)/tools
 GOLANGCI_LINT := $(TOOLS_DIR)/golangci-lint-$(GOLANGCI_LINT_VERSION)
+GORELEASER    := $(TOOLS_DIR)/goreleaser-$(GORELEASER_VERSION)
+COSIGN        := $(TOOLS_DIR)/cosign-$(COSIGN_VERSION)
+SYFT          := $(TOOLS_DIR)/syft-$(SYFT_VERSION)
+HELM          := $(TOOLS_DIR)/helm-$(HELM_VERSION)
+# Release tool binaries under their plain names, for goreleaser's hooks.
+RELEASE_PATH  := $(TOOLS_DIR)/release
 
 .DEFAULT_GOAL := help
 
@@ -33,11 +44,52 @@ build: ## Build bin/kaio (reproducible, CGO disabled)
 # IMAGE names the kaio-server image make image builds (ADR-0018).
 IMAGE ?= localhost:5001/kaio:dev
 
-.PHONY: image
-image: ## Build the kaio-server image $(IMAGE) for linux/amd64 (docker)
+# image-binaries builds the server binaries the image Dockerfile copies.
+IMAGE_ARCHES ?= amd64
+.PHONY: image-binaries
+image-binaries:
 	rm -rf $(BIN_DIR)/image && mkdir -p $(BIN_DIR)/image
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN_DIR)/image/kaio ./cmd/kaio
+	for arch in $(IMAGE_ARCHES); do \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN_DIR)/image/linux-$$arch/kaio ./cmd/kaio || exit 1; \
+	done
+
+.PHONY: image
+image: image-binaries ## Build the kaio-server image $(IMAGE) for linux/amd64 (docker)
 	docker build --platform linux/amd64 -f build/Dockerfile -t $(IMAGE) $(BIN_DIR)/image
+
+# release-image builds the multi-arch image with buildx (a docker-container
+# builder). RELEASE_IMAGE_OUTPUT=type=registry pushes it; the default
+# writes an OCI archive. The digest lands in bin/image-metadata.json.
+RELEASE_IMAGE_OUTPUT ?= type=oci,dest=$(BIN_DIR)/kaio-image.oci.tar
+.PHONY: release-image
+release-image: IMAGE_ARCHES = amd64 arm64
+release-image: image-binaries ## Build the multi-arch kaio-server image $(IMAGE) (buildx)
+	docker buildx build --platform linux/amd64,linux/arm64 -f build/Dockerfile \
+		--provenance=false --sbom=false \
+		--metadata-file $(BIN_DIR)/image-metadata.json \
+		--output $(RELEASE_IMAGE_OUTPUT) -t $(IMAGE) $(BIN_DIR)/image
+
+.PHONY: release-tools
+release-tools: $(GORELEASER) $(COSIGN) $(SYFT) $(HELM) ## Install the pinned release tools
+	@mkdir -p $(RELEASE_PATH)
+	ln -sf $(GORELEASER) $(RELEASE_PATH)/goreleaser
+	ln -sf $(COSIGN) $(RELEASE_PATH)/cosign
+	ln -sf $(SYFT) $(RELEASE_PATH)/syft
+	ln -sf $(HELM) $(RELEASE_PATH)/helm
+
+# CHART_VERSION and CHART_IMAGE come from the release (ADR-0020).
+CHART_VERSION ?= 0.0.0-snapshot
+CHART_IMAGE   ?= ghcr.io/just-salad-2712/kaio@sha256:0000000000000000000000000000000000000000000000000000000000000000
+.PHONY: chart-package
+chart-package: $(HELM) ## Lint and package charts/kaio-server into bin/charts
+	HELM=$(HELM) hack/release/package-chart.sh $(CHART_VERSION) $(CHART_IMAGE) $(BIN_DIR)/charts
+
+.PHONY: release-snapshot
+release-snapshot: release-tools ## Dry-run the release: CLI archives, SBOMs, multi-arch image, chart (no signing, no publishing)
+	PATH=$(RELEASE_PATH):$$PATH KAIO_SERVER_IMAGE=$(CHART_IMAGE) $(GORELEASER) release --snapshot --clean --skip=sign,publish
+	$(MAKE) release-image IMAGE=ghcr.io/just-salad-2712/kaio:snapshot
+	$(SYFT) oci-archive:$(BIN_DIR)/kaio-image.oci.tar -o spdx-json=$(BIN_DIR)/kaio-image.spdx.json
+	$(MAKE) chart-package
 
 .PHONY: test
 test: ## Run unit tests with the race detector
@@ -64,6 +116,26 @@ $(GOLANGCI_LINT):
 	@mkdir -p $(TOOLS_DIR)
 	GOBIN=$(TOOLS_DIR) GOTOOLCHAIN=$(GO_TOOLCHAIN) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 	mv $(TOOLS_DIR)/golangci-lint $@
+
+$(GORELEASER):
+	@mkdir -p $(TOOLS_DIR)
+	GOBIN=$(TOOLS_DIR) GOTOOLCHAIN=$(GO_TOOLCHAIN) go install github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION)
+	mv $(TOOLS_DIR)/goreleaser $@
+
+$(COSIGN):
+	@mkdir -p $(TOOLS_DIR)
+	GOBIN=$(TOOLS_DIR) GOTOOLCHAIN=$(GO_TOOLCHAIN) go install github.com/sigstore/cosign/v3/cmd/cosign@$(COSIGN_VERSION)
+	mv $(TOOLS_DIR)/cosign $@
+
+$(SYFT):
+	@mkdir -p $(TOOLS_DIR)
+	GOBIN=$(TOOLS_DIR) GOTOOLCHAIN=$(GO_TOOLCHAIN) go install github.com/anchore/syft/cmd/syft@$(SYFT_VERSION)
+	mv $(TOOLS_DIR)/syft $@
+
+$(HELM):
+	@mkdir -p $(TOOLS_DIR)
+	GOBIN=$(TOOLS_DIR) GOTOOLCHAIN=$(GO_TOOLCHAIN) go install helm.sh/helm/v4/cmd/helm@$(HELM_VERSION)
+	mv $(TOOLS_DIR)/helm $@
 
 .PHONY: lint
 lint: $(GOLANGCI_LINT) ## Run golangci-lint (pinned version, auto-installed)

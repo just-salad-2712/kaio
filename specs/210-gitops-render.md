@@ -4,7 +4,7 @@ title: GitOps render (Argo CD / plain manifests) and OCI chart for kaio-server
 status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-100, spec-200, spec-500, ADR-0007, ADR-0009, ADR-0018]
+related: [spec-100, spec-200, spec-500, ADR-0007, ADR-0009, ADR-0018, ADR-0020]
 personas: [P1, P2, P5]
 use_cases: [UC1, UC11, UC13]
 ---

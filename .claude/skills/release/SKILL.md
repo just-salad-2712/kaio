@@ -11,7 +11,7 @@ Agents never create, move, or delete `v*` tags — prepare and hand off to a mai
 1. Confirm `main` is green and all specs targeted for X.Y are `implemented`.
 2. Draft release notes from Conventional Commits since the last tag; flag every `feat!` / `BREAKING CHANGE`.
 3. Ask the maintainer to create `release-X.Y` from `main` and tag `vX.Y.0-rc.1` on it.
-4. Verify the RC pipeline: binaries, images (digest), cosign signatures, SBOM, e2e on kind.
+4. Verify the RC pipeline (ADR-0020): the `release` workflow's `verify` job is green (it runs `docs/user/verify.md`: cosign signatures, SBOMs, provenance for archives, image and chart); e2e on kind is green on the tagged commit. After the first release, ask the maintainer to make the GHCR packages `kaio` and `charts/kaio-server` public.
 5. Fixes found during RC: PR to `main` first, then backport (below); next `rc.N`.
 6. Hand off: maintainer tags `vX.Y.0` (signed).
 

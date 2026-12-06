@@ -4,7 +4,7 @@ title: MVP scope (v0.1) & acceptance criteria
 status: accepted
 authors: ["@just-salad-2712"]
 created: 2026-12-04
-related: [spec-000, spec-002, ADR-0004, ADR-0005, ADR-0006, ADR-0012, ADR-0016]
+related: [spec-000, spec-002, ADR-0004, ADR-0005, ADR-0006, ADR-0012, ADR-0016, ADR-0020]
 personas: [P1, P2, P3, P4, P5]
 use_cases: [UC1, UC2, UC3, UC4, UC5, UC6, UC7, UC8, UC9, UC13]
 ---

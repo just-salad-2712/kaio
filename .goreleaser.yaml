@@ -1,0 +1,94 @@
+# goreleaser builds the CLI archives of a release (ADR-0020). The release
+# workflow sets KAIO_SERVER_IMAGE to the image it pushed first, so every
+# CLI installs exactly the image of its own release (ADR-0018).
+version: 2
+
+project_name: kaio
+
+before:
+  hooks:
+    - go mod verify
+
+builds:
+  - id: kaio
+    main: ./cmd/kaio
+    binary: kaio
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    ldflags:
+      - -s -w
+      - -X github.com/just-salad-2712/kaio/internal/buildinfo.version={{ .Tag }}
+      - -X github.com/just-salad-2712/kaio/internal/buildinfo.commit={{ .FullCommit }}
+      - -X github.com/just-salad-2712/kaio/internal/buildinfo.date={{ .CommitDate }}
+      - -X github.com/just-salad-2712/kaio/internal/buildinfo.serverImage={{ .Env.KAIO_SERVER_IMAGE }}
+
+archives:
+  - id: kaio
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+sboms:
+  - id: archives
+    artifacts: archive
+    documents:
+      - "{{ .ArtifactName }}.spdx.json"
+    args: ["$artifact", "--output", "spdx-json=$document"]
+
+signs:
+  # Keyless (the workflow's OIDC identity): one Sigstore bundle for the
+  # checksums file covers every archive and SBOM listed in it.
+  - id: checksums
+    cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--yes", "--bundle=${signature}", "${artifact}"]
+    output: true
+
+changelog:
+  use: git
+  sort: asc
+  groups:
+    - title: Breaking changes
+      regexp: '^.*?!:.+$'
+      order: 0
+    - title: Features
+      regexp: '^.*?feat(\(.+\))?:.+$'
+      order: 1
+    - title: Fixes
+      regexp: '^.*?fix(\(.+\))?:.+$'
+      order: 2
+    - title: Other
+      order: 99
+  filters:
+    exclude:
+      - '^docs(\(.+\))?:'
+      - '^chore(\(.+\))?:'
+      - '^ci(\(.+\))?:'
+
+release:
+  github:
+    owner: just-salad-2712
+    name: kaio
+  prerelease: auto
+  draft: false
+  footer: |
+    Verify these artifacts before use: see docs/user/verify.md for the
+    cosign and `gh attestation verify` commands.
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
